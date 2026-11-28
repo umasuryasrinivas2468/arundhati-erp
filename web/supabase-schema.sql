@@ -52,6 +52,8 @@ insert into public.erp_state_history (state_id, data, state_at)
 -- One-time cleanup: the per-table copy from 2026-11-25 (staff, students, attendance, …) is not used
 -- by the app (everything lives in erp_state) and held a second set of plaintext passwords.
 -- Moved to the `archive` schema (not exposed by the API) with the password columns dropped.
+-- The old per-role views exposed staff usernames + passwords to the public (anon) API role. Unused: drop.
+drop view if exists public.v_faculty, public.v_hods, public.v_deans, public.v_principals;
 create schema if not exists archive;
 revoke all on schema archive from anon, authenticated;
 do $$
