@@ -136,21 +136,27 @@ function seed() {
 }
 
 // ---------- persistence ----------
+// Server mode: `base` is the state as last synced with the server. A save sends only diff(base, db),
+// which the server applies on top of the LATEST state (app/api/[op]/route.js), so two people editing
+// at once don't overwrite each other. The view refreshes every 30 s and when the tab regains focus.
 const API = (typeof window !== 'undefined' && window.ERP_API_URL) || '/api/db';
 let db = null;
 let serverMode = false;
-let me = null; // empId of the signed-in user (server mode: from the session cookie)
+let me = null;   // empId of the signed-in user (server mode: from the session cookie)
+let base = null; // last state known to the server (server mode)
+let ver = null;  // its version
+let gen = 0;     // bumped on sign-in/out, so a reply for an older session is ignored
 let loadPromise = null;
-let putInFlight = false, putDirty = false, putTimer = null;
+let putInFlight = false, putTimer = null;
 
 const listeners = new Set();
 const emit = () => { listeners.forEach((fn) => { try { fn(); } catch (e) {} }); };
 function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-// -> { db, me } when signed in, null when signed out (401), undefined when there's no usable server.
-async function serverGet() {
+// -> { db, me, ver } (or { same:true }) when signed in, null when signed out (401), undefined when there's no usable server.
+async function serverGet(since) {
   try {
-    const res = await fetch(API, { cache: 'no-store' });
+    const res = await fetch(since ? `${API}?since=${encodeURIComponent(since)}` : API, { cache: 'no-store' });
     if (res.status === 401) return null;
     if (!res.ok) return undefined;
     const j = await res.json();
@@ -159,21 +165,59 @@ async function serverGet() {
 }
 // Signed out in server mode: nothing is loaded until /api/login succeeds.
 const emptyDb = () => ({ version: DB_VERSION, institution: INSTITUTION, users: [], attendance: [], leaves: [], announcements: [], notifications: [], uploads: [], feePayments: [] });
-async function serverPut() {
-  try {
-    const res = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ db }) });
-    return res.ok;
-  } catch (e) { return false; }
+function adopt(remote) {
+  db = remote.db && remote.db.version === DB_VERSION ? remote.db : emptyDb();
+  base = structuredClone(db); ver = remote.ver; me = remote.me; gen++;
 }
-// Async write-through for ordinary saves (coalesced, last write wins).
-function serverPutAsync() {
-  putDirty = true;
-  if (putInFlight) return;
-  putInFlight = true; putDirty = false;
-  fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ db }) })
-    .then((r) => { if (!r.ok) putDirty = true; })
-    .catch(() => { putDirty = true; })
-    .finally(() => { putInFlight = false; if (putDirty) { clearTimeout(putTimer); putTimer = setTimeout(serverPutAsync, 400); } });
+
+// Same keys as the server's KEY table.
+const SYNC_KEYS = {
+  users: (u) => u.empId, attendance: (r) => `${r.empId}|${r.date}`, leaves: (l) => l.id, announcements: (a) => a.id,
+  notifications: (n) => n.id, uploads: (u) => u.id, feePayments: (f) => f.id,
+};
+// What changed from a to b: { coll: { put:[items], del:[keys] }, institution? }, or null when nothing did.
+function diff(a, b) {
+  const out = {};
+  for (const [coll, key] of Object.entries(SYNC_KEYS)) {
+    const before = new Map((a[coll] || []).map((x) => [key(x), JSON.stringify(x)]));
+    const put = (b[coll] || []).filter((x) => before.get(key(x)) !== JSON.stringify(x));
+    const now = new Set((b[coll] || []).map(key));
+    const del = [...before.keys()].filter((k) => !now.has(k));
+    if (put.length || del.length) out[coll] = { put, del };
+  }
+  if (a.institution !== b.institution) out.institution = b.institution;
+  return Object.keys(out).length ? out : null;
+}
+const pending = () => putInFlight || (base && db && diff(base, db));
+
+// Send local changes (coalesced: one request at a time, retried on failure).
+function flush() {
+  clearTimeout(putTimer);
+  if (putInFlight || !base) return;
+  const snap = structuredClone(db);
+  const changes = diff(base, snap);
+  if (!changes) return;
+  putInFlight = true;
+  let retry = false;
+  const g = gen;
+  fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes, ver }) })
+    .then(async (r) => {
+      if (g !== gen) return;
+      if (r.status === 401) { me = null; db = emptyDb(); base = null; emit(); return; } // session expired
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) { retry = r.status >= 500 || r.status === 409; return; }
+      base = snap; ver = j.ver;
+      if (j.behind) refresh(true);
+    })
+    .catch(() => { retry = true; })
+    .finally(() => { putInFlight = false; putTimer = setTimeout(flush, retry ? 3000 : 0); });
+}
+// Pull others' changes; skipped while local changes are unsent (they'd be lost).
+async function refresh(force) {
+  if (!serverMode || !me || pending()) return;
+  const remote = await serverGet(force ? null : ver);
+  if (!remote || remote.same || pending()) return;
+  adopt(remote); emit();
 }
 function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
 
@@ -188,9 +232,8 @@ async function load() {
   }
   serverMode = true;
   try { localStorage.removeItem(KEY); } catch (e) {} // never keep server data in the browser
-  if (!remote) { db = emptyDb(); me = null; return db; }
-  db = remote.db && remote.db.version === DB_VERSION ? remote.db : emptyDb();
-  me = remote.me;
+  if (!remote) { db = emptyDb(); me = null; base = null; return db; }
+  adopt(remote);
   return db;
 }
 
@@ -198,11 +241,16 @@ async function load() {
 function ready() { if (!loadPromise) loadPromise = load(); return loadPromise; }
 const isReady = () => db !== null;
 
-function save() { if (serverMode) serverPutAsync(); else saveLocal(); emit(); }
-async function reset() { db = seed(); if (serverMode) await serverPut(); else saveLocal(); emit(); return db; }
+function save() { if (serverMode) flush(); else saveLocal(); emit(); }
+async function reset() { db = seed(); if (serverMode) flush(); else saveLocal(); emit(); return db; }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => { if (serverMode && (putDirty || putInFlight)) { try { navigator.sendBeacon?.(API, new Blob([JSON.stringify({ db })], { type: 'application/json' })); } catch (e) {} } });
+  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+  window.addEventListener('pagehide', () => {
+    const changes = serverMode && base && diff(base, db);
+    if (changes) { try { navigator.sendBeacon?.(API, new Blob([JSON.stringify({ changes, ver })], { type: 'application/json' })); } catch (e) {} }
+  });
 }
 
 // ---------- users ----------
@@ -235,7 +283,7 @@ const auth = {
       if (!j.ok) throw new Error(j.error || 'Invalid username or password. Please try again.');
       const remote = await serverGet();
       if (!remote) throw new Error('Signed in, but the data could not be loaded. Please try again.');
-      db = remote.db; me = remote.me; emit();
+      adopt(remote); emit();
       return users.byEmp(me);
     }
     const q = String(username).trim().toLowerCase();
@@ -253,7 +301,7 @@ const auth = {
   logout() {
     me = null;
     try { sessionStorage.removeItem(SESSION); } catch (e) {}
-    if (serverMode) { post('/api/logout'); db = emptyDb(); emit(); }
+    if (serverMode) { flush(); gen++; post('/api/logout'); db = emptyDb(); base = null; emit(); }
   },
   // Resolves to null on success, else an error message.
   async changePassword(current, next) {

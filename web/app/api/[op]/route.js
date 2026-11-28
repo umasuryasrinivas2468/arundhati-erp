@@ -3,11 +3,16 @@
  *   POST /api/login     { username, password } -> sets an HttpOnly session cookie
  *   POST /api/logout
  *   POST /api/password  { current, next }      -> change your own password
- *   GET  /api/db        -> { ok, db, me }: only what the signed-in user may see (401 when signed out)
- *   PUT  /api/db        { db } (POST too, for sendBeacon): leaders write the whole state; everyone
- *                       else only gets their own allowed changes merged in (see merge()).
+ *   GET  /api/db        -> { ok, db, me, ver }: only what the signed-in user may see (401 when signed out)
+ *   GET  /api/db?since=<ver> -> { ok, same:true } when nothing changed since <ver> (cheap poll)
+ *   PUT  /api/db        { changes, ver } (POST too, for sendBeacon): what the browser changed since its
+ *                       last sync, per collection { put:[items], del:[keys] }. Applied on top of the
+ *                       LATEST state, filtered by role (see apply()), so concurrent edits don't clobber
+ *                       each other. -> { ok, ver, behind } (behind: others wrote too, so refetch).
+ *   GET  /api/pdf?id=<announcement id> -> the attached PDF (Supabase Storage, private bucket)
  *
- * The whole ERP state is ONE jsonb row in Supabase (erp_state), read/written via its REST API.
+ * The whole ERP state is ONE jsonb row in Supabase (erp_state), read/written via its REST API;
+ * the erp_state_history trigger keeps restore points (web/supabase-schema.sql).
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (server only), SESSION_SECRET (>= 32 chars).
  */
 import crypto from 'node:crypto';
@@ -19,27 +24,52 @@ const LEADERS = ['admin', 'principal', 'dean'];
 const PENDING = ['Pending HOD', 'Pending Principal'];
 
 // ---------- Supabase store ----------
-async function sb(pathAndQuery, init = {}) {
+const sbBase = () => {
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set');
-  const r = await fetch(`${url.replace(/\/+$/, '')}/rest/v1${pathAndQuery}`, {
-    ...init, cache: 'no-store',
-    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', ...init.headers },
-  });
+  return { url: url.replace(/\/+$/, ''), auth: { apikey: key, Authorization: `Bearer ${key}` } };
+};
+async function sb(pathAndQuery, init = {}) {
+  const { url, auth } = sbBase();
+  const r = await fetch(`${url}/rest/v1${pathAndQuery}`, { ...init, cache: 'no-store', headers: { ...auth, 'Content-Type': 'application/json', ...init.headers } });
   if (!r.ok) throw new Error(`Supabase ${init.method || 'GET'} failed (${r.status}): ${await r.text()}`);
   const text = await r.text();
   return text ? JSON.parse(text) : null;
 }
+const rowQ = `/erp_state?id=eq.${encodeURIComponent(ROW)}`;
 async function load() {
-  const rows = await sb(`/erp_state?id=eq.${encodeURIComponent(ROW)}&select=data,updated_at`);
+  const rows = await sb(`${rowQ}&select=data,updated_at`);
   return rows.length ? { db: rows[0].data, ver: rows[0].updated_at } : { db: null, ver: null };
 }
-// Optimistic write: false when someone else wrote since our load() (caller retries on fresh state).
+// Optimistic write: the new version, or null when someone else wrote since our load() (caller retries).
 async function save(db, ver) {
-  const rows = await sb(`/erp_state?id=eq.${encodeURIComponent(ROW)}&updated_at=eq.${encodeURIComponent(ver)}&select=id`, {
+  const rows = await sb(`${rowQ}&updated_at=eq.${encodeURIComponent(ver)}&select=updated_at`, {
     method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: db, updated_at: new Date().toISOString() }),
   });
-  return rows.length === 1;
+  return rows.length === 1 ? rows[0].updated_at : null;
+}
+const sameVer = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b);
+
+// ---------- announcement PDFs: Supabase Storage, private bucket (created on first upload) ----------
+const BUCKET = 'announcements';
+function storage(path, init = {}) {
+  const { url, auth } = sbBase();
+  return fetch(`${url}/storage/v1${path}`, { ...init, cache: 'no-store', headers: { ...auth, ...init.headers } });
+}
+const pdfPath = (id) => `/object/${BUCKET}/${encodeURIComponent(id)}.pdf`;
+async function uploadPdf(id, dataUrl) {
+  const m = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
+  const bytes = m && Buffer.from(m[1], 'base64');
+  if (!bytes || bytes.subarray(0, 4).toString() !== '%PDF') throw new Error('Attachment must be a PDF');
+  if (bytes.length > 10e6) throw new Error('PDF must be under 10 MB');
+  const put = () => storage(pdfPath(id), { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'true' }, body: bytes });
+  let r = await put();
+  if (!r.ok && /bucket not found/i.test(await r.clone().text())) {
+    await storage('/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false }) });
+    r = await put();
+  }
+  if (!r.ok) throw new Error(`PDF upload failed (${r.status}): ${await r.text()}`);
+  return bytes.length;
 }
 
 // ---------- sessions: "base64url(empId).expiry.hmac" in an HttpOnly cookie ----------
@@ -79,6 +109,14 @@ const byEmp = (db, empId) => db?.users?.find((u) => u.empId === empId);
 // in their own table (as the old server did) once the admin screens stop displaying them.
 const noPassword = ({ password, ...u }) => u;
 const publicUser = ({ empId, name, role, designation, dept, company }) => ({ empId, name, role, designation, dept, company });
+// Mirrors announcements.groupsOf/visibleTo in lib/erp.js.
+const COMPANY_GROUP = { 'AIMS-DOCTORS': 'doctors', 'AIMS-COLLEGE': 'college', 'AIMS-HOSPITAL': 'hospital', 'AIMS-OTHER STAFF': 'other' };
+function visibleTo(a, u) {
+  const aud = a.audience && a.audience.length ? a.audience : ['all'];
+  if (aud.includes('all') || ['admin', 'principal', 'dean', 'hod'].includes(u.role)) return true;
+  const groups = u.role === 'student' ? ['students'] : COMPANY_GROUP[u.company] ? [COMPANY_GROUP[u.company]] : [];
+  return aud.some((g) => groups.includes(g));
+}
 function view(db, me) {
   if (me.role === 'admin') return db;
   if (LEADERS.includes(me.role)) return { ...db, users: db.users.map(noPassword) };
@@ -90,51 +128,57 @@ function view(db, me) {
     attendance: db.attendance.filter((r) => sees(r.empId)),
     leaves: db.leaves.filter((l) => sees(l.empId)),
     notifications: db.notifications.filter((n) => n.to === me.empId),
+    announcements: db.announcements.filter((a) => visibleTo(a, me)),
     uploads: [],
     feePayments: (db.feePayments || []).filter((f) => f.roll === me.rollNo),
   };
 }
 
 // ---------- what each role may write ----------
-// Leaders send the whole state. Passwords can't be changed that way except by admin (user form);
-// a blank/missing password always keeps the stored one.
-// Everyone else: only leave applications/cancellations of their own, a HOD's recommend/reject on
-// their department's pending leaves, read-marks on their own notifications, and the notifications
-// those leave actions create. Anything else in the body is ignored.
-function merge(stored, incoming, me) {
-  if (LEADERS.includes(me.role)) {
-    const pw = new Map(stored.users.map((u) => [u.empId, u.password]));
-    return {
-      ...incoming,
-      users: incoming.users.map((u) => ({ ...u, password: me.role === 'admin' && u.password ? u.password : pw.get(u.empId) ?? u.password })),
-    };
-  }
+// A change-set is { <collection>: { put: [items], del: [keys] }, institution? }: what the browser
+// changed since its last sync (diff() in lib/erp.js, same keys). Items are matched by these keys:
+const KEY = {
+  users: (u) => u.empId, attendance: (r) => `${r.empId}|${r.date}`, leaves: (l) => l.id, announcements: (a) => a.id,
+  notifications: (n) => n.id, uploads: (u) => u.id, feePayments: (f) => f.id,
+};
+// Leaders (admin/principal/dean) may change anything; a password only changes when admin sets a
+// non-blank one. Everyone else: their own leave applications/cancellations, a HOD's recommend/reject
+// on their department's pending leaves, read-marks on their own notifications, and new notifications
+// (the leave flows create them for approvers). Anything else in the change-set is ignored.
+function apply(stored, changes, me) {
+  const db = { ...stored };
+  const leader = LEADERS.includes(me.role);
   const deptOf = new Map(stored.users.map((u) => [u.empId, u.dept]));
-  const old = new Map(stored.leaves.map((l) => [l.id, l]));
-  const leaves = new Map(old);
-  for (const l of Array.isArray(incoming.leaves) ? incoming.leaves : []) {
-    const s = old.get(l?.id);
-    if (!s) {
-      if (l.empId === me.empId && PENDING.includes(l.status)) leaves.set(l.id, { ...l, history: [] });
-    } else if (s.empId === me.empId && PENDING.includes(s.status) && l.status === 'Cancelled') {
-      leaves.set(s.id, { ...s, status: l.status, history: l.history });
-    } else if (me.role === 'hod' && s.empId !== me.empId && deptOf.get(s.empId) === me.dept &&
-               s.status === 'Pending HOD' && ['Pending Principal', 'Rejected'].includes(l.status)) {
-      leaves.set(s.id, { ...s, status: l.status, history: l.history });
+  for (const [coll, key] of Object.entries(KEY)) {
+    const c = changes[coll];
+    if (!c || typeof c !== 'object') continue;
+    const map = new Map((stored[coll] || []).map((x) => [key(x), x]));
+    for (const x of Array.isArray(c.put) ? c.put : []) {
+      if (!x || typeof x !== 'object' || key(x) == null) continue;
+      const k = key(x), s = map.get(k);
+      if (leader) {
+        if (coll !== 'users') map.set(k, x);
+        else map.set(k, { ...x, password: me.role === 'admin' && typeof x.password === 'string' && x.password ? x.password : s?.password ?? x.password });
+      } else if (coll === 'leaves') {
+        if (!s) { if (x.empId === me.empId && PENDING.includes(x.status)) map.set(k, { ...x, history: [] }); }
+        else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') map.set(k, { ...s, status: x.status, history: x.history });
+        else if (me.role === 'hod' && s.empId !== me.empId && deptOf.get(s.empId) === me.dept &&
+                 s.status === 'Pending HOD' && ['Pending Principal', 'Rejected'].includes(x.status)) map.set(k, { ...s, status: x.status, history: x.history });
+      } else if (coll === 'notifications') {
+        // ponytail: new notifications are accepted from any signed-in user (leave flows create them for
+        // approvers). Generate them server-side if anyone abuses it.
+        if (s) { if (s.to === me.empId && x.read) map.set(k, { ...s, read: true }); }
+        else if (typeof x.to === 'string' && typeof x.text === 'string') {
+          const { id, to, text, sub, link, priority, at } = x;
+          map.set(k, { id, to, text: text.slice(0, 300), sub, link, priority, at, read: false });
+        }
+      }
     }
+    if (leader && Array.isArray(c.del)) for (const k of c.del) map.delete(k);
+    db[coll] = [...map.values()];
   }
-  const inNotes = Array.isArray(incoming.notifications) ? incoming.notifications : [];
-  const readIds = new Set(inNotes.filter((n) => n?.to === me.empId && n.read).map((n) => n.id));
-  const known = new Set(stored.notifications.map((n) => n.id));
-  // ponytail: new notifications are accepted from any signed-in user (leave flows create them for
-  // approvers). Generate them server-side if anyone abuses it.
-  const fresh = inNotes.filter((n) => n && typeof n.id === 'string' && !known.has(n.id) && typeof n.to === 'string' && typeof n.text === 'string')
-    .map(({ id, to, text, sub, link, priority, at }) => ({ id, to, text: text.slice(0, 300), sub, link, priority, at, read: false }));
-  return {
-    ...stored,
-    leaves: [...leaves.values()],
-    notifications: [...fresh, ...stored.notifications.map((n) => (readIds.has(n.id) ? { ...n, read: true } : n))],
-  };
+  if (leader && typeof changes.institution === 'string') db.institution = changes.institution;
+  return db;
 }
 
 async function body(req) { try { return await req.json(); } catch { return {}; } }
@@ -160,9 +204,26 @@ async function handle(req, op) {
   if (!empId) return signedOut();
 
   if (op === 'db' && req.method === 'GET') {
+    const since = new URL(req.url).searchParams.get('since');
+    if (since) {
+      const rows = await sb(`${rowQ}&select=updated_at`);
+      if (sameVer(rows[0]?.updated_at, since)) return json(200, { ok: true, same: true });
+    }
+    const { db, ver } = await load();
+    const me = byEmp(db, empId);
+    return me ? json(200, { ok: true, db: view(db, me), me: empId, ver }) : signedOut();
+  }
+
+  if (op === 'pdf' && req.method === 'GET') {
+    const id = new URL(req.url).searchParams.get('id') || '';
     const { db } = await load();
     const me = byEmp(db, empId);
-    return me ? json(200, { ok: true, db: view(db, me), me: empId }) : signedOut();
+    const a = me && db.announcements.find((x) => x.id === id);
+    if (!a || !a.pdf || !visibleTo(a, me)) return json(404, { ok: false, error: 'Not found' });
+    const r = await storage(pdfPath(id));
+    if (!r.ok) return json(404, { ok: false, error: 'Not found' });
+    const name = String(a.pdf.name || 'attachment.pdf').replace(/[^\w.\- ]+/g, '_');
+    return new Response(r.body, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
 
   if (op === 'password' && req.method === 'POST') {
@@ -180,15 +241,24 @@ async function handle(req, op) {
   }
 
   if (op === 'db' && (req.method === 'PUT' || req.method === 'POST')) {
-    const incoming = (await body(req)).db;
-    if (!incoming || typeof incoming !== 'object' || !Array.isArray(incoming.users) || !Array.isArray(incoming.leaves) || !Array.isArray(incoming.notifications)) {
-      return json(400, { ok: false, error: 'Request body must be { db: <ERP state> }' });
+    const { changes, ver: clientVer } = await body(req);
+    if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return json(400, { ok: false, error: 'Request body must be { changes, ver }' });
+    let cur = await load();
+    const actor = byEmp(cur.db, empId);
+    if (!actor) return signedOut();
+    // New PDFs go to Storage first; the state keeps only name/size + a link.
+    for (const a of Array.isArray(changes.announcements?.put) ? changes.announcements.put : []) {
+      if (LEADERS.includes(actor.role) && typeof a?.pdf?.dataUrl === 'string' && typeof a.id === 'string') {
+        const size = await uploadPdf(a.id, a.pdf.dataUrl);
+        a.pdf = { name: String(a.pdf.name || 'attachment.pdf'), size, url: `/api/pdf?id=${encodeURIComponent(a.id)}` };
+      }
     }
     for (let i = 0; i < 5; i++) {
-      const { db, ver } = await load();
-      const me = byEmp(db, empId);
+      const me = byEmp(cur.db, empId);
       if (!me) return signedOut();
-      if (await save(merge(db, incoming, me), ver)) return json(200, { ok: true });
+      const ver = await save(apply(cur.db, changes, me), cur.ver);
+      if (ver) return json(200, { ok: true, ver, behind: !sameVer(cur.ver, clientVer) });
+      cur = await load();
     }
     return json(409, { ok: false, error: 'The server is busy, please try again.' });
   }

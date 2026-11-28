@@ -28,14 +28,14 @@ export function openModal(cfg) {
 
 // Read-only PDF viewer modal (no download button; toolbar hidden best-effort).
 export function openPdfViewer(pdf) {
-  if (!pdf || !pdf.dataUrl) return;
+  if (!pdf || !(pdf.dataUrl || pdf.url)) return;
   openModal({
     title: pdf.name || 'Attachment',
     wide: true,
     body: (
       <iframe
         title={pdf.name || 'Attachment'}
-        src={`${pdf.dataUrl}#toolbar=0&navpanes=0&scrollbar=0`}
+        src={`${pdf.dataUrl || pdf.url}#toolbar=0&navpanes=0&scrollbar=0`}
         style={{ width: '100%', height: '72vh', border: 0, borderRadius: 12, background: '#fff' }}
       />
     ),
@@ -45,9 +45,9 @@ export function openPdfViewer(pdf) {
 
 // Trigger a browser download of an attachment ({ name, dataUrl }).
 export function downloadPdf(pdf) {
-  if (!pdf || !pdf.dataUrl) return;
+  if (!pdf || !(pdf.dataUrl || pdf.url)) return;
   const a = document.createElement('a');
-  a.href = pdf.dataUrl;
+  a.href = pdf.dataUrl || pdf.url;
   a.download = pdf.name || 'attachment.pdf';
   document.body.appendChild(a);
   a.click();
