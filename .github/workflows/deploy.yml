@@ -56,7 +56,7 @@ jobs:
         run: |
           set -o pipefail
           . deploy/ssm-run.sh
-          prev="$(ssm_run "git -C '$APP_DIR' rev-parse HEAD" "read live commit" | tail -1)"
+          prev="$(ssm_run "git -C '$APP_DIR' rev-parse HEAD" "read live commit" | grep -m1 -E '^[0-9a-f]{40}$')"
           echo "PREV_SHA=$prev" >> "$GITHUB_ENV"
           echo "Live: $prev -> deploying $GITHUB_SHA"
           ssm_run "set -euo pipefail

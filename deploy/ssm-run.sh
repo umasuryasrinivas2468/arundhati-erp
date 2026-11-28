@@ -3,7 +3,11 @@
 # Needs AWS credentials (GitHub OIDC role arundhati-erp-deploy) and INSTANCE_ID.
 ssm_run() {
   local params id st
-  params="$(CMD="export HOME=/root; $1" node -e 'console.log(JSON.stringify({commands: [process.env.CMD], executionTimeout: ["1500"]}))')" || return 1
+  # SSM runs commands with sh; hand the script to bash (quoted heredoc: no expansion on the box).
+  params="$(CMD="export HOME=/root
+exec bash <<'SSM_SCRIPT_EOF'
+$1
+SSM_SCRIPT_EOF" node -e 'console.log(JSON.stringify({commands: [process.env.CMD], executionTimeout: ["1500"]}))')" || return 1
   id="$(aws ssm send-command --instance-ids "$INSTANCE_ID" --document-name AWS-RunShellScript \
         --comment "${2:-deploy}" --parameters "$params" --query Command.CommandId --output text)" || return 1
   [ -n "$id" ] || return 1
