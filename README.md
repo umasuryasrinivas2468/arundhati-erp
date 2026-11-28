@@ -38,8 +38,10 @@ Without Supabase env vars the app falls back to seeded **offline mode** (browser
   ```
 
 - **Ongoing deploys are automatic:** every push to `main` runs
-  `.github/workflows/deploy.yml` — build check → SSH → `git reset` + `npm ci` +
-  `next build` → restart → health check on `/api/db` (rolls back on failure).
-  GitHub repo secrets required: `EC2_SSH_KEY`, `EC2_KNOWN_HOSTS`, `EC2_HOST`, `EC2_USER`.
+  `.github/workflows/deploy.yml` — build check → AWS SSM (GitHub OIDC role
+  `arundhati-erp-deploy`, no SSH; port 22 is closed) → `git reset` + `npm ci` +
+  `next build` → restart → health check that the app reads Supabase (rolls back on failure).
+  No deploy secrets: Supabase creds + `SESSION_SECRET` live in `/var/lib/arundhati-erp/env` on the server.
+  Shell on the box: `aws ssm start-session --target i-00cc1aa6efa0d5107` (needs the Session Manager plugin).
 
 See [`web/README.md`](web/README.md) for the app structure.
