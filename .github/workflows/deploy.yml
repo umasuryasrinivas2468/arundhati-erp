@@ -79,8 +79,8 @@ jobs:
           done
           echo "::error::App not serving data from Supabase, rolling back to $PREV_SHA"
           . deploy/ssm-run.sh
+          # Switch back to the previous build folder (no rebuild), and put the checkout back too.
           ssm_run "set -euo pipefail
-            cd '$APP_DIR'
-            git reset -q --hard '$PREV_SHA'
-            APP='$APP_DIR' bash '$APP_DIR/deploy/release.sh'" "rollback to $PREV_SHA" || true
+            bash '$APP_DIR/deploy/release.sh' rollback
+            git -C '$APP_DIR' reset -q --hard '$PREV_SHA'" "rollback to $PREV_SHA" || true
           exit 1
