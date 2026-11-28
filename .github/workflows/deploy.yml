@@ -25,6 +25,7 @@ jobs:
     timeout-minutes: 15
     env:
       APP_DIR: /opt/arundhati-erp
+      INSTANCE_ID: i-00cc1aa6efa0d5107 # EC2 "arundhati-erp" (campushub.aims.ac.in)
       SITE_URL: https://campushub.aims.ac.in
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +54,7 @@ jobs:
       # so nothing secret goes into the SSM command (which AWS keeps in its history).
       - name: Deploy
         run: |
+          set -o pipefail
           . deploy/ssm-run.sh
           prev="$(ssm_run "git -C '$APP_DIR' rev-parse HEAD" "read live commit" | tail -1)"
           echo "PREV_SHA=$prev" >> "$GITHUB_ENV"
