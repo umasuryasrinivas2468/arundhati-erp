@@ -105,7 +105,8 @@ switch_to "$new"
 
 # Keep only the new and previous releases; drop the old in-place build once it's no longer the fallback.
 for d in "$RELEASES"/*/; do
-  d="${d%/}"; [ "$d" = "$new" ] || [ "$d" = "$live" ] || rm -rf "$d"
+  d="${d%/}"; [ -L "$d" ] && continue # the `current` link itself
+  [ "$d" = "$new" ] || [ "$d" = "$live" ] || rm -rf "$d"
 done
 [ "$live" = "$APP/web" ] || rm -rf "$APP/web/node_modules" "$APP/web/.next"
 echo "Released $sha ($new) — service restarted."
