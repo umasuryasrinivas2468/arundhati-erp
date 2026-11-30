@@ -317,7 +317,7 @@ export default function StudentPage() {
   const sections = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon name="My Attendance" iconName="calendar" /> },
-    { id: 'fees', label: 'Fees Payment', icon: 'wallet', render: (u) => <Fees me={u} /> },
+    { id: 'fees', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon name="Fees Payment" iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
     { id: 'hostel', label: 'Hostel', icon: 'bed', render: () => <ComingSoon name="Hostel" iconName="bed" /> },
     { id: 'transport', label: 'Transport', icon: 'bus', render: () => <ComingSoon name="Transport" iconName="bus" /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },

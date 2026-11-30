@@ -11,7 +11,7 @@
  * Backend contract is UNCHANGED: GET /api/db -> { ok, db }, PUT /api/db <- { db }.
  */
 import { ERP_SEED } from './seed/employees';
-import { ERP_STUDENTS } from './seed/students';
+import { seedStudentUsers, ROSTER_IMPORTS } from './students';
 import { ERP_ATTENDANCE_SEED } from './seed/attendance-seed';
 
 const KEY = 'arundhati-erp-db-v1';
@@ -59,7 +59,6 @@ function daysBetween(from, to) {
 const workingDays = (from, to) => daysBetween(from, to).filter((d) => !isSunday(d));
 
 const DB_VERSION = 6;
-const ROMAN = { 2: 'II', 3: 'III', 4: 'IV' };
 
 // MBBS annual tuition fee per admission category (₹ per academic year).
 const FEE_BY_CATEGORY = { A: 60000, B: 1155000, C: 2300000 };
@@ -79,23 +78,7 @@ function seedUsers() {
   ];
 }
 
-function seedStudents() {
-  const src = ERP_STUDENTS || [];
-  return src.map((s) => ({
-    empId: s.roll,
-    rollNo: s.roll,
-    username: `${s.roll}@aims.ac.in`,
-    password: String(s.roll),
-    email: `${s.roll}@aims.ac.in`,
-    role: 'student',
-    name: s.name,
-    year: s.year,
-    batch: s.batch,
-    category: s.category || null,
-    designation: `${ROMAN[s.year] || s.year} MBBS Student`,
-    dept: null, phone: '', joinDate: '',
-  }));
-}
+const seedStudents = () => seedStudentUsers();
 
 
 const SEED_UPLOAD_ID = 'UP-seed-biometric-oct2026';
@@ -124,6 +107,7 @@ function seed() {
     version: DB_VERSION,
     institution: INSTITUTION,
     users: seedUsers(),
+    rosterImports: ROSTER_IMPORTS.map((r) => r.id), // the seed already contains these rosters
     attendance,
     uploads: seedUploads(attendance),
     leaves: [],

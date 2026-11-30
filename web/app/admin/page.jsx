@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, useEffect, useReducer, useRef, useState } from 'react';
 import ERP from '@/lib/erp';
+import { YEAR_ROMAN, courseOf } from '@/lib/students';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
@@ -78,6 +79,7 @@ let lastImportedId = null;
 const recFilter = { from: '', to: '', dept: '', status: '', q: '' };
 let recInit = false;
 let staffRole = '';
+let studentCourse = '';
 let studentYear = '';
 
 // ======================================================================
@@ -670,41 +672,51 @@ function openUserModal(u, me) {
 }
 
 // ======================================================================
-// STUDENTS (MBBS directory)
+// STUDENTS (MBBS + paramedical directory)
 // ======================================================================
-const YEAR_ROMAN = { 2: 'II', 3: 'III', 4: 'IV' };
+const COURSES = ['MBBS', 'BPT', 'MLT', 'Nursing'];
+const batchLabel = (u) => `${YEAR_ROMAN[u.year] || u.year} ${courseOf(u)}`;
 
 function Students() {
   useErp();
   const [, bump] = useReducer((x) => x + 1, 0);
   const all = ERP.users.students();
-  const counts = all.reduce((m, u) => { m[u.year] = (m[u.year] || 0) + 1; return m; }, {});
-  const years = [2, 3, 4];
+  const count = (f) => all.filter(f).length;
+  const courses = [...COURSES, ...new Set(all.map(courseOf).filter((c) => !COURSES.includes(c)))].filter((c) => count((u) => courseOf(u) === c));
+  const inCourse = all.filter((u) => !studentCourse || courseOf(u) === studentCourse);
+  const years = [...new Set(inCourse.map((u) => u.year))].sort();
   const withAtt = all.filter((u) => ERP.attendance.forEmp(u.empId).length).length;
+  const setCourse = (c) => { studentCourse = c; studentYear = ''; bump(); };
   const setYear = (y) => { studentYear = y; bump(); };
 
   return (
     <>
       <div className="cards">
-        <Stat label="Total students" value={all.length} iconName="cap" tone="accent" sub={years.map((y) => `${YEAR_ROMAN[y]}: ${counts[y] || 0}`).join(' · ')} />
+        <Stat label="Total students" value={all.length} iconName="cap" tone="accent" sub={courses.map((c) => `${c}: ${count((u) => courseOf(u) === c)}`).join(' · ')} />
         <Stat label="With attendance" value={withAtt} iconName="calendar" tone={withAtt ? 'ok' : 'info'} sub={withAtt ? `${all.length - withAtt} awaiting first upload` : 'Upload via Upload Attendance'} />
-        <Stat label="MBBS batches" value={years.length} iconName="users" tone="info" sub="II · III · IV year" />
+        <Stat label="Batches" value={new Set(all.map(batchLabel)).size} iconName="users" tone="info" sub={`${courses.length} courses`} />
       </div>
       <div className="card">
         <div className="card-head"><div><h3>Student directory</h3><p>{plural(all.length, 'student')} · login is the college email <span className="mono">rollno@aims.ac.in</span>, password is the roll number</p></div>
           <div className="tabs">
-            <button className={studentYear ? '' : 'active'} onClick={() => setYear('')}>All <small className="muted">{all.length}</small></button>
-            {years.map((y) => <button key={y} className={String(studentYear) === String(y) ? 'active' : ''} onClick={() => setYear(String(y))}>{YEAR_ROMAN[y]} MBBS <small className="muted">{counts[y] || 0}</small></button>)}
+            <button className={studentCourse ? '' : 'active'} onClick={() => setCourse('')}>All <small className="muted">{all.length}</small></button>
+            {courses.map((c) => <button key={c} className={studentCourse === c ? 'active' : ''} onClick={() => setCourse(c)}>{c} <small className="muted">{count((u) => courseOf(u) === c)}</small></button>)}
           </div></div>
+        {studentCourse && years.length > 1 && (
+          <div className="tabs" style={{ marginBottom: 12 }}>
+            <button className={studentYear ? '' : 'active'} onClick={() => setYear('')}>All years <small className="muted">{inCourse.length}</small></button>
+            {years.map((y) => <button key={y} className={String(studentYear) === String(y) ? 'active' : ''} onClick={() => setYear(String(y))}>{YEAR_ROMAN[y] || y} {studentCourse} <small className="muted">{inCourse.filter((u) => u.year === y).length}</small></button>)}
+          </div>
+        )}
         <DataTable
-          rows={all.filter((u) => !studentYear || String(u.year) === String(studentYear)).map((u) => ({ ...u, __key: u.empId }))}
+          rows={inCourse.filter((u) => !studentYear || String(u.year) === String(studentYear)).map((u) => ({ ...u, __key: u.empId }))}
           pageSize={12}
           emptyText="No students in this group"
           search={(u) => `${u.name} ${u.rollNo} ${u.email} ${u.batch} ${u.designation}`}
           columns={[
             { key: 'name', label: 'Name', render: (u) => <PersonCell u={u} sub={u.email} /> },
             { key: 'rollNo', label: 'Roll No.', render: (u) => <span className="mono">{u.rollNo}</span> },
-            { key: 'year', label: 'Year', sort: (u) => u.year, render: (u) => <span className="badge badge-info">{YEAR_ROMAN[u.year] || u.year} MBBS</span> },
+            { key: 'year', label: 'Year', sort: (u) => u.year, render: (u) => <span className="badge badge-info">{batchLabel(u)}</span> },
             { key: 'batch', label: 'Batch' },
             { key: 'att', label: 'Attendance', noSort: true, render: (u) => { const s = ERP.attendance.summarize(ERP.attendance.forEmp(u.empId)); return s.total ? <><StatusBadge code="P" /> <b>{s.percent}%</b> <small className="muted">· {s.total}d</small></> : <span className="muted small">—</span>; } },
             { key: 'login', label: 'Login', render: (u) => <span className="cred mono">{u.rollNo}<i>/</i>{u.password}</span> },
@@ -725,7 +737,7 @@ function openStudentModal(u) {
     <>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
         <div className="person-cell"><Avatar name={u.name} size={44} /><div><b style={{ fontSize: 16 }}>{u.name}</b><small>{u.designation} · {u.batch}</small></div></div>
-        <span className="badge badge-info">{YEAR_ROMAN[u.year] || u.year} MBBS</span>
+        <span className="badge badge-info">{batchLabel(u)}</span>
       </div>
       <dl className="kv" style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '9px 16px', fontSize: 13.5 }}>
         <dt style={{ color: 'var(--muted)', fontWeight: 600 }}>Roll number</dt><dd style={{ margin: 0 }}><code>{u.rollNo}</code></dd>

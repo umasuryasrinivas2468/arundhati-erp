@@ -16,6 +16,7 @@
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (server only), SESSION_SECRET (>= 32 chars).
  */
 import crypto from 'node:crypto';
+import { applyRosterImports } from '@/lib/students';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,13 @@ async function sb(pathAndQuery, init = {}) {
 const rowQ = `/erp_state?id=eq.${encodeURIComponent(ROW)}`;
 async function load() {
   const rows = await sb(`${rowQ}&select=data,updated_at`);
-  return rows.length ? { db: rows[0].data, ver: rows[0].updated_at } : { db: null, ver: null };
+  if (!rows.length) return { db: null, ver: null };
+  const cur = { db: rows[0].data, ver: rows[0].updated_at };
+  // Pending one-time roster imports (lib/students.js) are written on the first request after a deploy.
+  // If another write wins the race, serve the old state; the next request tries again.
+  const next = cur.db && applyRosterImports(cur.db);
+  if (next) { const ver = await save(next, cur.ver); if (ver) return { db: next, ver }; }
+  return cur;
 }
 // Optimistic write: the new version, or null when someone else wrote since our load() (caller retries).
 async function save(db, ver) {

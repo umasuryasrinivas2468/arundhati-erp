@@ -13,6 +13,8 @@ const users = [
   { empId: 'F1', username: 'fac', password: 'facpw', role: 'faculty', dept: 'PATH', name: 'Fac', phone: '999', company: 'AIMS-COLLEGE' },
   { empId: 'F2', username: 'fac2', password: 'fac2pw', role: 'faculty', dept: 'ANAT', name: 'Fac2', company: 'AIMS-HOSPITAL' },
   { empId: 'S1', rollNo: 'S1', username: 's1', password: 's1pw', role: 'student', name: 'Stu' },
+  // already on the server with a changed password: the paramedical roster import must leave it alone
+  { empId: '2308364039', rollNo: '2308364039', username: '2308364039@aims.ac.in', password: 'changed', role: 'student', name: 'Revella Angeleena' },
 ];
 let row = {
   data: { version: 6, users, attendance: [{ empId: 'F1', date: '2026-11-01', status: 'P' }, { empId: 'F2', date: '2026-11-01', status: 'A' }],
@@ -66,6 +68,16 @@ try {
   r = await call('/db', { sid: 'forged.9999999999999.mac' }); assert.equal(r.status, 401);
   assert.equal((await call('/login', { method: 'POST', body: { username: 'fac', password: 'nope' } })).status, 401);
 
+  // the first database read after a deploy (here: that login) applies the one-time roster import
+  // (lib/students.js): new students are added, existing accounts untouched, recorded so it never reruns
+  const imported = row.data.users.length - users.length;
+  assert.equal(imported, 234); assert.deepEqual(row.data.rosterImports, ['paramedical-ii-iii-2026-11']);
+  assert.equal(find('users', '2308364039', 'empId').password, 'changed');
+  const para = find('users', '2410767001', 'empId');
+  assert.deepEqual([para.role, para.course, para.year, para.password, para.username], ['student', 'Nursing', 2, '2410767001', '2410767001@aims.ac.in']);
+  assert.ok(!row.data.users.some((u) => u.course && u.year === 1));
+  assert.ok(await login('AIMS/MLT/2419', 'AIMS/MLT/2419')); assert.ok(await login('2307321001@aims.ac.in', '2307321001'));
+
   // faculty: own records only, no passwords, no students, only announcements for their group
   const fac = await login('fac', 'facpw'); assert.ok(fac);
   r = await call('/db', { sid: fac }); assert.equal(r.j.me, 'F1'); const fv = r.j.db; const fver = r.j.ver;
@@ -80,7 +92,7 @@ try {
     leaves: { put: [{ id: 'L1', empId: 'F1', status: 'Pending HOD', history: [] }, { id: 'LX', empId: 'F1', status: 'Approved' }, { id: 'L2', empId: 'F2', status: 'Approved' }] },
     notifications: { put: [{ id: 'N2', to: 'H1', text: 'Fac applied', read: true }, { id: 'N1', to: 'F2', text: 'x', read: true }] },
   }, fver);
-  assert.equal(row.data.users.length, users.length); assert.equal(find('users', 'F1', 'empId').role, 'faculty'); assert.equal(row.data.attendance.length, 2);
+  assert.equal(row.data.users.length, users.length + imported); assert.equal(find('users', 'F1', 'empId').role, 'faculty'); assert.equal(row.data.attendance.length, 2);
   assert.deepEqual(row.data.leaves.map((l) => `${l.id}:${l.status}`).sort(), ['L1:Pending HOD', 'L2:Pending HOD']);
   assert.equal(find('notifications', 'N2').read, false); assert.equal(find('notifications', 'N1').read, false);
   assert.notEqual((await call(`/db?since=${encodeURIComponent(fver)}`, { sid: fac })).j.same, true);
@@ -126,6 +138,10 @@ try {
   assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'bad', next: 'newfacpw' } })).status, 400);
   assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'facpw', next: 'newfacpw' } })).j.ok, true);
   assert.ok(await login('fac', 'newfacpw'));
+
+  // an imported student an admin deletes stays deleted
+  r = await call('/db', { sid: adm }); await put(adm, { users: { del: ['2410767001'] } }, r.j.ver);
+  await call('/db', { sid: adm }); assert.equal(find('users', '2410767001', 'empId'), undefined);
 
   console.log('api.check: all passed');
 } finally { app.kill(); fake.close(); }
