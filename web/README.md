@@ -40,9 +40,12 @@ HTTPS and reverse-proxies to it. See the repo root `README.md` and `deploy/setup
 | `app/api/[op]/route.js` | The backend — login/logout/password, and `/api/db`: each role reads only what it may see and writes only what it may change (one `jsonb` row in Supabase). |
 | `lib/erp.js` | Data + business-logic layer. Async load, `subscribe()` for reactivity. |
 | `lib/seed/*` | Staff, student and attendance seed data (converted to ES modules). |
+| `lib/students.js` | Student login records and the one-time roster imports the server applies to the live data. |
 | `lib/ErpProvider.jsx` | `<ErpProvider>`, `useErp()`, `useRequireRole()`. |
 | `components/*` | The old `js/ui.js` mini-framework rebuilt as React: `Shell`, `DataTable`, `Modal`, `Toast`, `Icon`, charts (`ui.jsx`), `Calendar`, and the shared leader screens (`leaders.jsx`). |
-| `app/{faculty,hod,dean,principal,admin,student}/page.jsx` | The six role portals. |
+| `app/{faculty,hod,dean,principal,admin,student,hr}/page.jsx` | The seven role portals. |
+| `lib/hr.js` | HR calculations (late/early from each staff member's shift, days lost, leave balances, monthly leave report, leave-rules audit). The policy numbers are in `POLICY` at the top. |
+| `components/hr.jsx` | HR attachments and the staff-side attendance regularization screen (faculty + HOD portals). |
 | `app/page.jsx` | Login. |
 | `app/globals.css` | `styles.css` + `leaders.css` + page styles, carried over verbatim (shell selectors rescoped from `body.app` → `.app-shell`, login `body.login` → `.lg-page`). |
 

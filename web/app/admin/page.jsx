@@ -14,7 +14,7 @@ import { DOW } from '@/lib/dates';
 
 const A = ERP.attendance;
 const { iso, today, parseISO, isSunday } = ERP.util;
-const ROLE_LABEL = { admin: 'Administrator', principal: 'Principal', dean: 'Dean', hod: 'Head of Department', faculty: 'Faculty / Staff', student: 'Student' };
+const ROLE_LABEL = { admin: 'Administrator', principal: 'Principal', dean: 'Dean', hod: 'Head of Department', faculty: 'Faculty / Staff', student: 'Student', hr: 'HR Office' };
 
 // ---------- small helpers ----------
 const userName = (empId) => ERP.users.byEmp(empId)?.name || empId || '—';
@@ -548,7 +548,7 @@ function Staff({ me }) {
   const [, bump] = useReducer((x) => x + 1, 0);
   const all = ERP.users.all().filter((u) => u.role !== 'student');
   const counts = all.reduce((m, u) => { m[u.role] = (m[u.role] || 0) + 1; return m; }, {});
-  const roles = ['admin', 'principal', 'dean', 'hod', 'faculty'];
+  const roles = ['admin', 'principal', 'dean', 'hr', 'hod', 'faculty'];
   const setRole = (r) => { staffRole = r; bump(); };
 
   const removeUser = async (u) => {
@@ -652,7 +652,7 @@ function UserForm({ u, me, onClose }) {
         <label className="field"><span>Full name *</span><input value={v.name} placeholder="Dr. Firstname Lastname" onChange={(e) => onName(e.target.value)} /></label>
         <label className="field"><span>Username *</span><input value={v.username} autoComplete="off" placeholder="login name" onChange={(e) => { setUserTouched(true); set('username', e.target.value); }} /></label>
         <label className="field"><span>Password *</span><input value={v.password} autoComplete="off" placeholder="min 4 characters" onChange={(e) => set('password', e.target.value)} /></label>
-        <label className="field"><span>Role *</span><select value={v.role} onChange={(e) => onRole(e.target.value)}>{['faculty', 'hod', 'dean', 'principal', 'admin'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
+        <label className="field"><span>Role *</span><select value={v.role} onChange={(e) => onRole(e.target.value)}>{['faculty', 'hod', 'hr', 'dean', 'principal', 'admin'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
         <label className="field"><span>Department</span><select value={v.dept || ''} disabled={!needsDept} onChange={(e) => set('dept', e.target.value)}><option value="">— None —</option>{ERP.DEPARTMENTS.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</select></label>
         <label className="field"><span>Designation *</span><input value={v.designation} placeholder="e.g. Assistant Professor" list="desig-list" onChange={(e) => set('designation', e.target.value)} /></label>
         <label className="field"><span>Email</span><input type="email" value={v.email || ''} placeholder="name@arundhati.edu" onChange={(e) => set('email', e.target.value)} /></label>

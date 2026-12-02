@@ -13,6 +13,7 @@ const users = [
   { empId: 'F1', username: 'fac', password: 'facpw', role: 'faculty', dept: 'PATH', name: 'Fac', phone: '999', company: 'AIMS-COLLEGE' },
   { empId: 'F2', username: 'fac2', password: 'fac2pw', role: 'faculty', dept: 'ANAT', name: 'Fac2', company: 'AIMS-HOSPITAL' },
   { empId: 'S1', rollNo: 'S1', username: 's1', password: 's1pw', role: 'student', name: 'Stu' },
+  { empId: 'HR1', username: 'hr', password: 'hrpw', role: 'hr', name: 'HR Office' },
   // already on the server with a changed password: the paramedical roster import must leave it alone
   { empId: '2308364039', rollNo: '2308364039', username: '2308364039@aims.ac.in', password: 'changed', role: 'student', name: 'Revella Angeleena' },
 ];
@@ -71,7 +72,9 @@ try {
   // the first database read after a deploy (here: that login) applies the one-time roster import
   // (lib/students.js): new students are added, existing accounts untouched, recorded so it never reruns
   const imported = row.data.users.length - users.length;
-  assert.equal(imported, 234); assert.deepEqual(row.data.rosterImports, ['paramedical-ii-iii-2026-11']);
+  // (the HR office login import is skipped here: this fixture already has a user named "hr")
+  assert.equal(imported, 234); assert.deepEqual(row.data.rosterImports, ['paramedical-ii-iii-2026-11', 'hr-office-login-2026-11']);
+  assert.equal(find('users', 'HR001', 'empId'), undefined);
   assert.equal(find('users', '2308364039', 'empId').password, 'changed');
   const para = find('users', '2410767001', 'empId');
   assert.deepEqual([para.role, para.course, para.year, para.password, para.username], ['student', 'Nursing', 2, '2410767001', '2410767001@aims.ac.in']);
@@ -133,6 +136,67 @@ try {
   assert.equal((await call('/pdf?id=A2', { sid: fac })).status, 404);
   assert.equal((await call('/pdf?id=A2')).status, 401);
   assert.equal((await put(adm, { announcements: { put: [{ id: 'A3', pdf: { dataUrl: 'data:application/pdf;base64,' + Buffer.from('<html>').toString('base64') } }] } }, null)).status, 500);
+
+  // HR: all staff (no passwords, no students), may edit profiles but never role/password/admin/HR/students
+  const hr = await login('hr', 'hrpw');
+  r = await call('/db', { sid: hr }); let hv = r.j.db;
+  assert.ok(noPw(hv)); assert.ok(!hv.users.some((u) => u.role === 'student' || u.role === 'admin'));
+  assert.ok(hv.users.some((u) => u.empId === 'F2')); assert.deepEqual(hv.feePayments, []);
+  const f2 = hv.users.find((u) => u.empId === 'F2');
+  await put(hr, { users: { put: [
+    { ...f2, joinDate: '2026-06-10', status: 'on-leave', role: 'admin', password: 'x', username: 'zz' },
+    { empId: 'N1', username: 'n1', password: 'N1', role: 'admin', name: 'New Hire', dept: 'PATH', designation: 'Tutor' },
+    { empId: 'N2', username: 'fac', password: 'x', role: 'faculty', name: 'Dup' },
+    { empId: 'ADM001', username: 'admin', role: 'admin', name: 'Hacked' },
+    { empId: 'HR1', username: 'hr', role: 'admin', name: 'Me' },
+  ], del: ['F1'] } }, r.j.ver);
+  const sf2 = find('users', 'F2', 'empId');
+  assert.deepEqual([sf2.joinDate, sf2.status, sf2.role, sf2.password, sf2.username], ['2026-06-10', 'on-leave', 'faculty', 'newpw', 'fac2']);
+  assert.deepEqual([find('users', 'N1', 'empId').role, find('users', 'N1', 'empId').password], ['faculty', 'N1']);
+  assert.equal(find('users', 'N2', 'empId'), undefined); assert.equal(find('users', 'ADM001', 'empId').name, 'Admin');
+  assert.equal(find('users', 'HR1', 'empId').role, 'hr'); assert.ok(find('users', 'F1', 'empId'));
+
+  // HR documents and reviews; files are stored privately and only HR/leaders/the employee can open them
+  const pdfUrl = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4 pan').toString('base64');
+  await put(hr, {
+    documents: { put: [{ id: 'D1', empId: 'F2', type: 'PAN', title: 'ABCDE1234F', file: { name: 'pan.pdf', dataUrl: pdfUrl }, by: 'HR1', at: '2026-11-30' },
+      { id: 'D2', empId: 'S1', type: 'PAN', title: 'student', file: null }] },
+    reviews: { put: [{ id: 'R1', empId: 'F2', period: '2025-26', rating: 9, comments: 'Good', by: 'HR1', at: '2026-11-30' }] },
+  }, null);
+  assert.deepEqual(find('documents', 'D1').file, { name: 'pan.pdf', size: 12, type: 'application/pdf', url: '/api/file?kind=doc&id=D1' });
+  assert.equal(find('documents', 'D2'), undefined); assert.equal(find('reviews', 'R1').rating, 5);
+  assert.equal((await call('/file?kind=doc&id=D1', { sid: hr })).j, '%PDF-1.4 pan');
+  assert.equal((await call('/file?kind=doc&id=D1', { sid: fac })).status, 404);
+  const f2s = await login('fac2', 'newpw');
+  assert.equal((await call('/file?kind=doc&id=D1', { sid: f2s })).j, '%PDF-1.4 pan');
+  r = await call('/db', { sid: fac }); assert.deepEqual([r.j.db.reviews, r.j.db.documents], [[], []]);
+
+  // staff request a regularization for themselves only; only HR (or leaders) decide it
+  const png = 'data:image/png;base64,' + Buffer.from('\x89PNG proof', 'latin1').toString('base64');
+  await put(f2s, { regularizations: { put: [
+    { id: 'G1', empId: 'F2', date: '2026-11-01', reason: 'Punch missed', proof: { name: 'p.png', dataUrl: png }, status: 'Pending', at: '2026-11-30' },
+    { id: 'G2', empId: 'F1', date: '2026-11-01', reason: 'Not mine', proof: { name: 'p.png', dataUrl: png }, status: 'Pending', at: '2026-11-30' },
+    { id: 'G3', empId: 'F2', date: '2026-11-02', reason: 'No proof', proof: null, status: 'Pending' },
+  ] } }, null);
+  assert.equal(find('regularizations', 'G1').proof.url, '/api/file?kind=reg&id=G1');
+  assert.equal(find('regularizations', 'G2'), undefined); assert.equal(find('regularizations', 'G3'), undefined);
+  await put(f2s, { regularizations: { put: [{ ...find('regularizations', 'G1'), status: 'Approved' }] }, attendance: { put: [{ empId: 'F2', date: '2026-11-01', status: 'P' }] } }, null);
+  const att = (e, d) => row.data.attendance.find((a) => a.empId === e && a.date === d);
+  assert.equal(find('regularizations', 'G1').status, 'Pending'); assert.equal(att('F2', '2026-11-01').status, 'A');
+  r = await call('/db', { sid: fac }); assert.equal(r.j.db.regularizations.length, 0);
+  r = await call('/db', { sid: f2s }); assert.deepEqual(r.j.db.regularizations.map((x) => x.id), ['G1']);
+  await put(hr, { regularizations: { put: [{ ...find('regularizations', 'G1'), status: 'Approved', remark: 'ok' }] },
+    attendance: { put: [{ empId: 'F2', date: '2026-11-01', status: 'P', regularized: 'G1' }, { empId: 'S1', date: '2026-11-01', status: 'P' }] } }, null);
+  assert.deepEqual([find('regularizations', 'G1').status, find('regularizations', 'G1').actedBy], ['Approved', 'HR1']);
+  assert.equal(att('F2', '2026-11-01').status, 'P'); assert.equal(att('S1', '2026-11-01'), undefined);
+  assert.equal((await call('/file?kind=reg&id=G1', { sid: hr })).status, 200);
+
+  // HR may delete reviews/documents, never users; resigned staff are signed out and can't sign in
+  await put(hr, { reviews: { del: ['R1'] }, users: { del: ['F2'] } }, null);
+  assert.equal(find('reviews', 'R1'), undefined); assert.ok(find('users', 'F2', 'empId'));
+  await put(hr, { users: { put: [{ ...find('users', 'F2', 'empId'), status: 'resigned' }] } }, null);
+  assert.equal((await call('/db', { sid: f2s })).status, 401);
+  assert.equal((await call('/login', { method: 'POST', body: { username: 'fac2', password: 'newpw' } })).status, 403);
 
   // own password change needs the current one
   assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'bad', next: 'newfacpw' } })).status, 400);

@@ -2,6 +2,7 @@
 import ERP from '@/lib/erp';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell } from '@/components/Shell';
+import { MyRegularizations } from '@/components/hr';
 import { Icon } from '@/components/Icon';
 import { Stat, Empty, Badge } from '@/components/ui';
 import {
@@ -79,6 +80,7 @@ export default function HodPage() {
     { id: 'attendance', label: 'Department Attendance', icon: 'calendar', render: (u) => <AttendanceReport me={u} opts={{ key: 'hod-att', fixedDept: u.dept }} /> },
     { id: 'history', label: 'Leave History', title: 'Department Leave History', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'hod-hist', source: () => ERP.leaves.forDept(u.dept), showDept: false, deptFilter: false, exportName: `leaves_${u.dept}` }} /> },
     { id: 'myleave', label: 'My Leave', icon: 'leave', render: (u) => <MyLeave me={u} /> },
+    { id: 'regularization', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
   ];
   return <Shell user={me} sections={sections} />;

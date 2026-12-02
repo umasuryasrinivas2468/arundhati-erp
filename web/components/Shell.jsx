@@ -7,8 +7,8 @@ import { toggleTheme, isDark, ACCENTS, DEFAULT_ACCENT, getAccent, applyAccent } 
 import { Icon } from './Icon';
 import { Avatar } from './ui';
 
-const ROLE_LABEL = { admin: 'Administrator', principal: 'Principal', dean: 'Dean', hod: 'Head of Department', faculty: 'Faculty / Staff', student: 'Student' };
-const PORTAL_LABEL = { admin: 'Admin Portal', principal: 'Principal Portal', dean: 'Dean Portal', hod: 'HOD Portal', faculty: 'Faculty Portal', student: 'Student Portal' };
+const ROLE_LABEL = { admin: 'Administrator', principal: 'Principal', dean: 'Dean', hod: 'Head of Department', faculty: 'Faculty / Staff', student: 'Student', hr: 'HR Office' };
+const PORTAL_LABEL = { admin: 'Admin Portal', principal: 'Principal Portal', dean: 'Dean Portal', hod: 'HOD Portal', faculty: 'Faculty Portal', student: 'Student Portal', hr: 'HR Portal' };
 
 export function Shell({ user, sections }) {
   const erp = useErp();

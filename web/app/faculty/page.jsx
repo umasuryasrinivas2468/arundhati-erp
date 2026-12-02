@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import ERP from '@/lib/erp';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
+import { MyRegularizations } from '@/components/hr';
 import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard, ComingSoon } from '@/components/ui';
@@ -549,6 +550,7 @@ export default function FacultyPage() {
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: (u) => <Attendance me={u} /> },
     { id: 'apply', label: 'Apply Leave', icon: 'plus', render: () => <ComingSoon name="Apply Leave" /> },
     { id: 'leaves', label: 'My Leaves', icon: 'leave', render: () => <ComingSoon name="My Leaves" /> },
+    { id: 'regularization', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
     { id: 'profile', label: 'Profile', icon: 'user', render: (u) => <Profile me={u} /> },
   ];

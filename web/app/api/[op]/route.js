@@ -64,20 +64,40 @@ function storage(path, init = {}) {
   return fetch(`${url}/storage/v1${path}`, { ...init, cache: 'no-store', headers: { ...auth, ...init.headers } });
 }
 const pdfPath = (id) => `/object/${BUCKET}/${encodeURIComponent(id)}.pdf`;
+async function putObject(bucket, path, bytes, type) {
+  const put = () => storage(path, { method: 'POST', headers: { 'Content-Type': type, 'x-upsert': 'true' }, body: bytes });
+  let r = await put();
+  if (!r.ok && /bucket not found/i.test(await r.clone().text())) {
+    await storage('/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: bucket, name: bucket, public: false }) });
+    r = await put();
+  }
+  if (!r.ok) throw new Error(`Upload failed (${r.status}): ${await r.text()}`);
+}
 async function uploadPdf(id, dataUrl) {
   const m = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
   const bytes = m && Buffer.from(m[1], 'base64');
   if (!bytes || bytes.subarray(0, 4).toString() !== '%PDF') throw new Error('Attachment must be a PDF');
   if (bytes.length > 10e6) throw new Error('PDF must be under 10 MB');
-  const put = () => storage(pdfPath(id), { method: 'POST', headers: { 'Content-Type': 'application/pdf', 'x-upsert': 'true' }, body: bytes });
-  let r = await put();
-  if (!r.ok && /bucket not found/i.test(await r.clone().text())) {
-    await storage('/bucket', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false }) });
-    r = await put();
-  }
-  if (!r.ok) throw new Error(`PDF upload failed (${r.status}): ${await r.text()}`);
+  await putObject(BUCKET, pdfPath(id), bytes, 'application/pdf');
   return bytes.length;
 }
+
+// ---------- HR files (employee documents, regularization proofs): private bucket ----------
+const HR_BUCKET = 'hr-files';
+const HR_KINDS = { doc: { coll: 'documents', field: 'file' }, reg: { coll: 'regularizations', field: 'proof' } };
+const hrPath = (kind, id) => `/object/${HR_BUCKET}/${kind}/${encodeURIComponent(id)}`;
+const MAGIC = { 'application/pdf': (b) => b.subarray(0, 4).toString() === '%PDF', 'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8, 'image/png': (b) => b.subarray(1, 4).toString() === 'PNG' };
+// { name, dataUrl } -> stored in Storage -> { name, size, type, url }
+async function uploadHrFile(kind, id, f) {
+  const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(f?.dataUrl || '');
+  const type = m?.[1], bytes = m && Buffer.from(m[2], 'base64');
+  if (!bytes || !MAGIC[type]?.(bytes)) throw new Error('Files must be PDF, JPG or PNG');
+  if (bytes.length > 5e6) throw new Error('Files must be under 5 MB');
+  await putObject(HR_BUCKET, hrPath(kind, id), bytes, type);
+  return { name: String(f.name || 'file').slice(0, 120), size: bytes.length, type, url: `/api/file?kind=${kind}&id=${encodeURIComponent(id)}` };
+}
+// Only a stored file reference may enter the state (never inline data).
+const cleanFile = (f) => (f && typeof f.url === 'string' && f.url.startsWith('/api/file?') && !f.dataUrl ? { name: f.name, size: f.size, type: f.type, url: f.url } : null);
 
 // ---------- sessions: "base64url(empId).expiry.hmac" in an HttpOnly cookie ----------
 const TTL = 12 * 3600;
@@ -108,6 +128,8 @@ const miss = (ip) => { const f = fails.get(ip); fails.set(ip, f && f.until > Dat
 const json = (status, body, headers = {}) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers } });
 const byEmp = (db, empId) => db?.users?.find((u) => u.empId === empId);
+const isStaffUser = (u) => u.role !== 'admin' && u.role !== 'student';
+const FORMER = ['resigned', 'terminated']; // HR status: can no longer sign in
 
 // ---------- what each role may see ----------
 // Admin: everything (the admin screens show login credentials). Principal/Dean: everything but passwords.
@@ -127,6 +149,21 @@ function visibleTo(a, u) {
 function view(db, me) {
   if (me.role === 'admin') return db;
   if (LEADERS.includes(me.role)) return { ...db, users: db.users.map(noPassword) };
+  if (me.role === 'hr') {
+    // HR: every staff record (no passwords, no students), staff attendance and leave, all HR records.
+    const staff = new Set(db.users.filter(isStaffUser).map((u) => u.empId));
+    return {
+      ...db,
+      users: db.users.filter((u) => staff.has(u.empId)).map(noPassword),
+      attendance: db.attendance.filter((r) => staff.has(r.empId)),
+      leaves: db.leaves,
+      notifications: db.notifications.filter((n) => n.to === me.empId),
+      announcements: db.announcements.filter((a) => visibleTo(a, me)),
+      uploads: [],
+      feePayments: [],
+      reviews: db.reviews || [], documents: db.documents || [], regularizations: db.regularizations || [],
+    };
+  }
   const deptOf = new Map(db.users.map((u) => [u.empId, u.dept]));
   const sees = (empId) => empId === me.empId || (me.role === 'hod' && deptOf.get(empId) === me.dept);
   return {
@@ -138,6 +175,8 @@ function view(db, me) {
     announcements: db.announcements.filter((a) => visibleTo(a, me)),
     uploads: [],
     feePayments: (db.feePayments || []).filter((f) => f.roll === me.rollNo),
+    reviews: [], documents: [],
+    regularizations: (db.regularizations || []).filter((r) => r.empId === me.empId),
   };
 }
 
@@ -147,7 +186,23 @@ function view(db, me) {
 const KEY = {
   users: (u) => u.empId, attendance: (r) => `${r.empId}|${r.date}`, leaves: (l) => l.id, announcements: (a) => a.id,
   notifications: (n) => n.id, uploads: (u) => u.id, feePayments: (f) => f.id,
+  reviews: (r) => r.id, documents: (d) => d.id, regularizations: (r) => r.id,
 };
+const str = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
+// HR may edit these profile fields of a staff record (never role, username or password).
+const HR_PROFILE = ['name', 'email', 'phone', 'dept', 'designation', 'company', 'empType', 'joinDate', 'timings', 'status', 'exitDate'];
+const EMP_STATUS = ['active', 'on-leave', 'resigned', 'terminated'];
+const profile = (x) => {
+  const p = {};
+  for (const k of HR_PROFILE) if (k in x) p[k] = x[k] == null ? '' : str(String(x[k]));
+  if ('status' in p && !EMP_STATUS.includes(p.status)) p.status = 'active';
+  if (p.dept === '') p.dept = null;
+  return p;
+};
+const REG = { PENDING: 'Pending', DONE: ['Approved', 'Rejected'] };
+const cleanDoc = (d) => ({ id: str(d.id, 80), empId: str(d.empId, 40), type: str(d.type, 60), title: str(d.title), file: cleanFile(d.file), by: str(d.by, 40), at: str(d.at, 40) });
+const cleanReview = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), period: str(r.period, 40), rating: Math.min(5, Math.max(1, Math.round(+r.rating) || 1)), comments: str(r.comments, 2000), by: str(r.by, 40), at: str(r.at, 40) });
+const cleanReg = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), date: str(r.date, 10), reason: str(r.reason, 500), proof: cleanFile(r.proof), status: REG.PENDING, at: str(r.at, 40) });
 // Leaders (admin/principal/dean) may change anything; a password only changes when admin sets a
 // non-blank one. Everyone else: their own leave applications/cancellations, a HOD's recommend/reject
 // on their department's pending leaves, read-marks on their own notifications, and new notifications
@@ -155,6 +210,8 @@ const KEY = {
 function apply(stored, changes, me) {
   const db = { ...stored };
   const leader = LEADERS.includes(me.role);
+  const hr = me.role === 'hr';
+  const staffIds = new Set(stored.users.filter(isStaffUser).map((u) => u.empId));
   const deptOf = new Map(stored.users.map((u) => [u.empId, u.dept]));
   for (const [coll, key] of Object.entries(KEY)) {
     const c = changes[coll];
@@ -164,8 +221,31 @@ function apply(stored, changes, me) {
       if (!x || typeof x !== 'object' || key(x) == null) continue;
       const k = key(x), s = map.get(k);
       if (leader) {
-        if (coll !== 'users') map.set(k, x);
+        if (coll === 'documents') map.set(k, { ...x, file: cleanFile(x.file) });
+        else if (coll === 'regularizations') map.set(k, { ...x, proof: cleanFile(x.proof) });
+        else if (coll !== 'users') map.set(k, x);
         else map.set(k, { ...x, password: me.role === 'admin' && typeof x.password === 'string' && x.password ? x.password : s?.password ?? x.password });
+      } else if (hr && coll === 'users') {
+        if (s) { if (isStaffUser(s) && s.role !== 'hr') map.set(k, { ...s, ...profile(x) }); }
+        // New employee: always a plain staff (faculty) login; the code must be free as an id and as a username.
+        else if (/^[A-Z0-9-]{2,}$/.test(k) && typeof x.username === 'string' && x.username &&
+                 !stored.users.some((u) => [String(u.username).toLowerCase(), String(u.empId).toLowerCase()].includes(x.username.toLowerCase()))) {
+          map.set(k, { ...profile(x), empId: k, username: str(x.username, 60).toLowerCase(), password: typeof x.password === 'string' && x.password ? x.password : k,
+            role: 'faculty', status: EMP_STATUS.includes(x.status) ? x.status : 'active', reportsTo: str(x.reportsTo) || 'HR' });
+        }
+      } else if (hr && coll === 'attendance') {
+        if (staffIds.has(x.empId) && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && ['P', 'A', 'L', 'HD', 'OD'].includes(x.status)) {
+          map.set(k, { ...(s || { empId: x.empId, date: x.date, inTime: '', outTime: '' }), status: x.status, ...(x.regularized ? { regularized: str(x.regularized, 80) } : {}) });
+        }
+      } else if (hr && coll === 'reviews') {
+        if (staffIds.has(x.empId)) map.set(k, cleanReview(x));
+      } else if (hr && coll === 'documents') {
+        if (staffIds.has(x.empId)) map.set(k, cleanDoc(x));
+      } else if (hr && coll === 'regularizations') {
+        if (s && s.status === REG.PENDING && REG.DONE.includes(x.status)) map.set(k, { ...s, status: x.status, actedBy: me.empId, actedAt: new Date().toISOString(), remark: str(x.remark, 300) });
+      } else if (coll === 'regularizations') {
+        // Staff: a new request for themselves, with an uploaded proof.
+        if (!s && x.empId === me.empId && x.status === REG.PENDING && cleanFile(x.proof)) map.set(k, cleanReg(x));
       } else if (coll === 'leaves') {
         if (!s) { if (x.empId === me.empId && PENDING.includes(x.status)) map.set(k, { ...x, history: [] }); }
         else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') map.set(k, { ...s, status: x.status, history: x.history });
@@ -182,6 +262,7 @@ function apply(stored, changes, me) {
       }
     }
     if (leader && Array.isArray(c.del)) for (const k of c.del) map.delete(k);
+    else if (hr && ['reviews', 'documents'].includes(coll) && Array.isArray(c.del)) for (const k of c.del) map.delete(k);
     db[coll] = [...map.values()];
   }
   if (leader && typeof changes.institution === 'string') db.institution = changes.institution;
@@ -201,6 +282,7 @@ async function handle(req, op) {
       (String(x.username || '').toLowerCase() === q || String(x.empId).toLowerCase() === q || (x.email && x.email.toLowerCase() === q)) &&
       typeof x.password === 'string' && sameText(x.password, password));
     if (!u) { miss(ip); return json(401, { ok: false, error: 'Invalid username or password. Please try again.' }); }
+    if (FORMER.includes(u.status)) return json(403, { ok: false, error: 'This account is no longer active. Please contact HR.' });
     fails.delete(ip);
     return json(200, { ok: true, me: u.empId }, { 'Set-Cookie': cookie(token(u.empId), TTL) });
   }
@@ -209,6 +291,8 @@ async function handle(req, op) {
   const empId = session(req);
   const signedOut = () => json(401, { ok: false, error: 'Not signed in' }, { 'Set-Cookie': cookie('', 0) });
   if (!empId) return signedOut();
+  // A signed-in user (not former staff) or nothing; used by every endpoint below.
+  const actorIn = (db) => { const u = byEmp(db, empId); return u && !FORMER.includes(u.status) ? u : null; };
 
   if (op === 'db' && req.method === 'GET') {
     const since = new URL(req.url).searchParams.get('since');
@@ -217,14 +301,14 @@ async function handle(req, op) {
       if (sameVer(rows[0]?.updated_at, since)) return json(200, { ok: true, same: true });
     }
     const { db, ver } = await load();
-    const me = byEmp(db, empId);
+    const me = actorIn(db);
     return me ? json(200, { ok: true, db: view(db, me), me: empId, ver }) : signedOut();
   }
 
   if (op === 'pdf' && req.method === 'GET') {
     const id = new URL(req.url).searchParams.get('id') || '';
     const { db } = await load();
-    const me = byEmp(db, empId);
+    const me = actorIn(db);
     const a = me && db.announcements.find((x) => x.id === id);
     if (!a || !a.pdf || !visibleTo(a, me)) return json(404, { ok: false, error: 'Not found' });
     const r = await storage(pdfPath(id));
@@ -233,12 +317,27 @@ async function handle(req, op) {
     return new Response(r.body, { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
 
+  if (op === 'file' && req.method === 'GET') {
+    const q = new URL(req.url).searchParams, kind = HR_KINDS[q.get('kind')], id = q.get('id') || '';
+    const { db } = await load();
+    const me = actorIn(db);
+    if (!me) return signedOut();
+    const item = kind && (db[kind.coll] || []).find((x) => x.id === id);
+    const allowed = item && (LEADERS.includes(me.role) || me.role === 'hr' || item.empId === me.empId);
+    const f = allowed && item[kind.field];
+    if (!f?.url) return json(404, { ok: false, error: 'Not found' });
+    const r = await storage(hrPath(q.get('kind'), id));
+    if (!r.ok) return json(404, { ok: false, error: 'Not found' });
+    const name = String(f.name || 'file').replace(/[^\w.\- ]+/g, '_');
+    return new Response(r.body, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+  }
+
   if (op === 'password' && req.method === 'POST') {
     const { current, next } = await body(req);
     if (typeof next !== 'string' || next.length < 6) return json(400, { ok: false, error: 'New password must be at least 6 characters' });
     for (let i = 0; i < 5; i++) {
       const { db, ver } = await load();
-      const me = byEmp(db, empId);
+      const me = actorIn(db);
       if (!me) return signedOut();
       if (typeof current !== 'string' || !sameText(me.password || '', current)) return json(400, { ok: false, error: 'Current password is incorrect' });
       const draft = { ...db, users: db.users.map((u) => (u.empId === empId ? { ...u, password: next } : u)) };
@@ -251,8 +350,17 @@ async function handle(req, op) {
     const { changes, ver: clientVer } = await body(req);
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return json(400, { ok: false, error: 'Request body must be { changes, ver }' });
     let cur = await load();
-    const actor = byEmp(cur.db, empId);
+    const actor = actorIn(cur.db);
     if (!actor) return signedOut();
+    // New HR files go to Storage first: documents from HR/leaders, a regularization proof from its owner.
+    const canUpload = { doc: () => actor.role === 'hr' || LEADERS.includes(actor.role), reg: (x) => x.empId === actor.empId };
+    for (const [kind, { coll, field }] of Object.entries(HR_KINDS)) {
+      for (const x of Array.isArray(changes[coll]?.put) ? changes[coll].put : []) {
+        if (typeof x?.[field]?.dataUrl !== 'string' || typeof x.id !== 'string') continue;
+        if (canUpload[kind](x) && !(cur.db[coll] || []).some((y) => y.id === x.id)) x[field] = await uploadHrFile(kind, x.id, x[field]);
+        else x[field] = null;
+      }
+    }
     // New PDFs go to Storage first; the state keeps only name/size + a link.
     for (const a of Array.isArray(changes.announcements?.put) ? changes.announcements.put : []) {
       if (LEADERS.includes(actor.role) && typeof a?.pdf?.dataUrl === 'string' && typeof a.id === 'string') {
@@ -261,7 +369,7 @@ async function handle(req, op) {
       }
     }
     for (let i = 0; i < 5; i++) {
-      const me = byEmp(cur.db, empId);
+      const me = actorIn(cur.db);
       if (!me) return signedOut();
       const ver = await save(apply(cur.db, changes, me), cur.ver);
       if (ver) return json(200, { ok: true, ver, behind: !sameVer(cur.ver, clientVer) });

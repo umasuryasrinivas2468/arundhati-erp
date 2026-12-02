@@ -11,7 +11,7 @@
  * Backend contract is UNCHANGED: GET /api/db -> { ok, db }, PUT /api/db <- { db }.
  */
 import { ERP_SEED } from './seed/employees';
-import { seedStudentUsers, ROSTER_IMPORTS } from './students';
+import { seedStudentUsers, seedImportedStaff, ROSTER_IMPORTS } from './students';
 import { ERP_ATTENDANCE_SEED } from './seed/attendance-seed';
 
 const KEY = 'arundhati-erp-db-v1';
@@ -75,6 +75,7 @@ function seedUsers() {
     { empId: 'ADM001', username: 'admin', password: 'admin123', role: 'admin', name: 'ERP Administrator', designation: 'ERP Administrator', dept: null, email: '', phone: '', joinDate: '' },
     ...ERP_SEED.employees.map((e) => ({ email: '', phone: '', joinDate: '', ...e })),
     ...seedStudents(),
+    ...seedImportedStaff(),
   ];
 }
 
@@ -112,6 +113,9 @@ function seed() {
     uploads: seedUploads(attendance),
     leaves: [],
     feePayments: [],
+    reviews: [],
+    documents: [],
+    regularizations: [],
     announcements: [
       { id: uid('AN'), title: 'Biometric sync', body: 'October 2026 attendance has been imported from the biometric Basic Work Duration reports. New months upload via Admin → Upload attendance.', by: 'ADM001', at: new Date().toISOString(), audience: ['all'] },
     ],
@@ -148,9 +152,12 @@ async function serverGet(since) {
   } catch (e) { return undefined; }
 }
 // Signed out in server mode: nothing is loaded until /api/login succeeds.
-const emptyDb = () => ({ version: DB_VERSION, institution: INSTITUTION, users: [], attendance: [], leaves: [], announcements: [], notifications: [], uploads: [], feePayments: [] });
+const COLLECTIONS = ['users', 'attendance', 'leaves', 'announcements', 'notifications', 'uploads', 'feePayments', 'reviews', 'documents', 'regularizations'];
+// Older stored states lack the newer collections (HR: reviews, documents, regularizations).
+const withCollections = (d) => { COLLECTIONS.forEach((k) => { if (!Array.isArray(d[k])) d[k] = []; }); return d; };
+const emptyDb = () => withCollections({ version: DB_VERSION, institution: INSTITUTION });
 function adopt(remote) {
-  db = remote.db && remote.db.version === DB_VERSION ? remote.db : emptyDb();
+  db = remote.db && remote.db.version === DB_VERSION ? withCollections(remote.db) : emptyDb();
   base = structuredClone(db); ver = remote.ver; me = remote.me; gen++;
 }
 
@@ -158,6 +165,7 @@ function adopt(remote) {
 const SYNC_KEYS = {
   users: (u) => u.empId, attendance: (r) => `${r.empId}|${r.date}`, leaves: (l) => l.id, announcements: (a) => a.id,
   notifications: (n) => n.id, uploads: (u) => u.id, feePayments: (f) => f.id,
+  reviews: (r) => r.id, documents: (d) => d.id, regularizations: (r) => r.id,
 };
 // What changed from a to b: { coll: { put:[items], del:[keys] }, institution? }, or null when nothing did.
 function diff(a, b) {
@@ -211,6 +219,7 @@ async function load() {
     serverMode = false;
     try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
     if (!db || db.version !== DB_VERSION) { db = seed(); saveLocal(); }
+    withCollections(db);
     try { me = sessionStorage.getItem(SESSION); } catch (e) {}
     return db;
   }
@@ -256,7 +265,9 @@ const users = {
 };
 
 // ---------- auth (no navigation side-effects) ----------
-const HOME = { admin: '/admin', principal: '/principal', dean: '/dean', hod: '/hod', faculty: '/faculty', student: '/student' };
+const HOME = { admin: '/admin', principal: '/principal', dean: '/dean', hod: '/hod', faculty: '/faculty', student: '/student', hr: '/hr' };
+// Former staff (HR status) can no longer sign in; the server enforces the same rule.
+const FORMER_STATUSES = ['resigned', 'terminated'];
 const post = (path, data) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) })
   .then((r) => r.json().catch(() => ({ ok: false, error: `Server error (${r.status})` })));
 const auth = {
@@ -277,6 +288,7 @@ const auth = {
       (x.email && x.email.toLowerCase() === q)
     ));
     if (!u) throw new Error('Invalid username or password. Please try again.');
+    if (FORMER_STATUSES.includes(u.status)) throw new Error('This account is no longer active. Please contact HR.');
     me = u.empId;
     try { sessionStorage.setItem(SESSION, me); } catch (e) {}
     return u;
@@ -518,6 +530,83 @@ const notifications = {
   markAllRead(empId) { db.notifications.forEach((n) => { if (n.to === empId) n.read = true; }); save(); },
 };
 
+// ---------- HR: reviews, documents, attendance regularizations ----------
+// Files (document scans, regularization proofs) travel as { name, size, type, dataUrl } and the server
+// moves them to private Storage, keeping { name, size, type, url } in the state (offline mode keeps the dataUrl).
+const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+const MAX_FILE = 5e6;
+function checkFile(f, what) {
+  if (!f || !f.dataUrl) throw new Error(`Attach the ${what}`);
+  if (!FILE_TYPES.includes(f.type)) throw new Error(`The ${what} must be a PDF, JPG or PNG file`);
+  if (f.size > MAX_FILE) throw new Error(`The ${what} must be under 5 MB`);
+  return { name: String(f.name || 'file').slice(0, 120), size: f.size, type: f.type, dataUrl: f.dataUrl };
+}
+const REG_STATE = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected' };
+const hrUsers = () => db.users.filter((u) => u.role === 'hr');
+
+const reviews = {
+  all: () => db.reviews.slice().sort((a, b) => b.at.localeCompare(a.at)),
+  forEmp: (empId) => reviews.all().filter((r) => r.empId === empId),
+  add({ empId, period, rating, comments, by }) {
+    const n = Number(rating);
+    if (!users.byEmp(empId)) throw new Error('Unknown employee');
+    if (!String(period || '').trim()) throw new Error('Enter the review period (e.g. 2025–26)');
+    if (!(n >= 1 && n <= 5)) throw new Error('Choose a rating from 1 to 5');
+    const r = { id: uid('RV'), empId, period: String(period).trim(), rating: n, comments: String(comments || '').trim(), by, at: new Date().toISOString() };
+    db.reviews.push(r); save(); return r;
+  },
+  remove(id) { db.reviews = db.reviews.filter((r) => r.id !== id); save(); },
+};
+
+const DOC_TYPES = ['Aadhaar', 'PAN', 'Degree certificate', 'Experience certificate', 'Registration certificate', 'Appointment letter', 'Relieving letter', 'Bank details', 'Photo', 'Other'];
+const documents = {
+  TYPES: DOC_TYPES,
+  all: () => db.documents.slice().sort((a, b) => b.at.localeCompare(a.at)),
+  forEmp: (empId) => documents.all().filter((d) => d.empId === empId),
+  add({ empId, type, title, file, by }) {
+    if (!users.byEmp(empId)) throw new Error('Unknown employee');
+    if (!DOC_TYPES.includes(type)) throw new Error('Choose a document type');
+    if (!String(title || '').trim() && !file) throw new Error('Enter the document number/title or attach a file');
+    const d = { id: uid('DOC'), empId, type, title: String(title || '').trim(), file: file ? checkFile(file, 'document') : null, by, at: new Date().toISOString() };
+    db.documents.push(d); save(); return d;
+  },
+  remove(id) { db.documents = db.documents.filter((d) => d.id !== id); save(); },
+};
+
+const regularizations = {
+  STATE: REG_STATE,
+  all: () => db.regularizations.slice().sort((a, b) => b.at.localeCompare(a.at)),
+  forEmp: (empId) => regularizations.all().filter((r) => r.empId === empId),
+  pending: () => regularizations.all().filter((r) => r.status === REG_STATE.PENDING),
+  request({ empId, date, reason, proof }) {
+    const u = users.byEmp(empId);
+    if (!u) throw new Error('Unknown employee');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new Error('Choose the date you missed the punch');
+    if (date > today()) throw new Error('The date cannot be in the future');
+    if (!reason || reason.trim().length < 5) throw new Error('Please give a reason (min 5 characters)');
+    if (db.regularizations.some((r) => r.empId === empId && r.date === date && r.status !== REG_STATE.REJECTED)) throw new Error(`You already have a request for ${fmt.date(date)}`);
+    const r = { id: uid('RG'), empId, date, reason: reason.trim().slice(0, 500), proof: checkFile(proof, 'signed proof'), status: REG_STATE.PENDING, at: new Date().toISOString() };
+    db.regularizations.push(r);
+    hrUsers().forEach((h) => notify(h.empId, `${u.name} requested attendance regularization for ${fmt.date(date)}`, { link: '#regularizations' }));
+    save(); return r;
+  },
+  // Approving marks the day present (keeping any punch times) and tags the record with the request id.
+  act(id, actor, action, remark = '') {
+    const r = db.regularizations.find((x) => x.id === id);
+    if (!r) throw new Error('Request not found');
+    if (r.status !== REG_STATE.PENDING) throw new Error('This request was already decided');
+    r.status = action === 'approve' ? REG_STATE.APPROVED : REG_STATE.REJECTED;
+    Object.assign(r, { actedBy: actor.empId, actedAt: new Date().toISOString(), remark: String(remark || '').trim() });
+    if (r.status === REG_STATE.APPROVED) {
+      const rec = db.attendance.find((x) => x.empId === r.empId && x.date === r.date);
+      if (rec) Object.assign(rec, { status: 'P', regularized: r.id });
+      else db.attendance.push({ empId: r.empId, date: r.date, status: 'P', inTime: '', outTime: '', regularized: r.id });
+    }
+    notify(r.empId, `Your attendance regularization for ${fmt.date(r.date)} was ${r.status.toLowerCase()}`, { sub: r.remark, link: '#regularization' });
+    save(); return r;
+  },
+};
+
 // ---------- formatting ----------
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fmt = {
@@ -580,6 +669,7 @@ export const ERP = {
   util: { iso, today, parseISO, daysBetween, workingDays, isSunday, uid },
   db: () => db, save, reset, ready, isReady, subscribe,
   users, auth, attendance, leaves, announcements, notifications, fees, fmt,
+  reviews, documents, regularizations, FORMER_STATUSES,
   DEMO,
 };
 
