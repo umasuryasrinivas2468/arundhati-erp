@@ -1,4 +1,4 @@
-// test/api.check.mjs, ported to the relational store: same scenarios, same fixture, against a real (throwaway) Postgres.
+// Full API check (every role, every write rule) against a real throwaway Postgres with the schema and db/006_api.sql.
 //   npm run build && node test/api.pg.check.mjs
 // Differences from the old check are deliberate behaviour changes: passwords are hashed (checked with verifyPassword),
 // nobody (not even admin) receives passwords from /api/db, and the fixture leaves carry the type/dates every real leave has

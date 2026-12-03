@@ -25,7 +25,7 @@ Without Supabase env vars the app falls back to seeded **offline mode** (browser
 ## Production (EC2 + Caddy + Supabase)
 
 - **Backend:** set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, and run
-  `web/supabase-schema.sql` once in Supabase → SQL Editor.
+  the `web/db/NNN_*.sql` files once, in order, in Supabase → SQL Editor (a new, empty database).
 - **First-time / reconfigure the box** (as root), which installs Node 22 + Caddy, writes
   the systemd unit + Caddyfile, stores the Supabase creds, builds and starts the app:
 

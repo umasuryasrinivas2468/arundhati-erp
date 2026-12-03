@@ -8,7 +8,7 @@
 #   SUPABASE_URL=https://xxxx.supabase.co SUPABASE_SERVICE_ROLE_KEY=eyJ... \
 #   bash deploy/setup.sh
 #
-# Run web/supabase-schema.sql once in Supabase -> SQL Editor before going live.
+# For a new database, run web/db/NNN_*.sql once, in order, in Supabase -> SQL Editor before going live.
 set -euo pipefail
 : "${DOMAIN:?set DOMAIN}" "${REPO:?set REPO}"
 BRANCH="${BRANCH:-main}"

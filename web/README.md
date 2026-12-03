@@ -30,7 +30,7 @@ HTTPS and reverse-proxies to it. See the repo root `README.md` and `deploy/setup
 1. Provision/reconfigure the box with `deploy/setup.sh` (installs Node 22 + Caddy, writes
    the systemd unit + Caddyfile, stores the Supabase creds, builds and starts the app).
 2. Supabase env vars `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` (Supabase → Settings
-   → API) are read by `app/api/[op]/route.js` (plus `SESSION_SECRET`, made by `deploy/release.sh`). Run `supabase-schema.sql` (in this folder) once.
+   → API) are read by `app/api/[op]/route.js` (plus `SESSION_SECRET`, made by `deploy/release.sh`). For a new database, run `db/NNN_*.sql` once, in order, in the SQL Editor.
 3. Pushes to `main` auto-deploy via `.github/workflows/deploy.yml`.
 
 ## Structure
