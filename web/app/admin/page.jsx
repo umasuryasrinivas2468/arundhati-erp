@@ -578,7 +578,7 @@ function Staff({ me }) {
           { key: 'role', label: 'Role', render: (u) => rolePill(u.role) },
           { key: 'dept', label: 'Department', sort: (u) => u.dept || '', render: (u) => u.dept ? ERP.fmt.deptName(u.dept) : '—' },
           { key: 'designation', label: 'Designation' },
-          { key: 'username', label: 'Login', render: (u) => <span className="cred mono">{u.username}<i>/</i>{u.password}</span> },
+          { key: 'username', label: 'Login', render: (u) => <span className="cred mono">{u.username}<i>/</i>{u.password || '••••••'}</span> },
           { key: 'act', label: '', noSort: true, render: (u) => (
             <div className="acts"><button className="icon-btn" title="Edit" aria-label="Edit" onClick={() => openUserModal(u, me)}><Icon name="settings" size={15} /></button>
               <button className="icon-btn danger" disabled={u.empId === me.empId} title={u.empId === me.empId ? 'You cannot delete yourself' : 'Delete'} aria-label="Delete" onClick={() => removeUser(u)}><Icon name="trash" size={15} /></button></div>
@@ -628,7 +628,7 @@ function UserForm({ u, me, onClose }) {
     if (!d.empId || !/^[A-Z0-9-]{2,}$/.test(d.empId)) return fail('Employee ID is required (letters, digits or -).');
     if (!d.name) return fail('Full name is required.');
     if (!d.username || /\s/.test(d.username)) return fail('Username is required and cannot contain spaces.');
-    if (!d.password || d.password.length < 4) return fail('Password must be at least 4 characters.');
+    if ((!edit || d.password) && (!d.password || d.password.length < 4)) return fail('Password must be at least 4 characters.');
     if (!d.designation) return fail('Designation is required.');
     if (['faculty', 'hod'].includes(d.role) && !d.dept) return fail('Faculty and HODs must belong to a department.');
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return fail('Email address looks invalid.');
@@ -651,7 +651,7 @@ function UserForm({ u, me, onClose }) {
         <label className="field"><span>Employee ID *</span><input value={v.empId} readOnly={edit} title={edit ? 'Employee ID cannot be changed' : undefined} placeholder="e.g. MED005" style={{ textTransform: 'uppercase' }} onChange={(e) => set('empId', e.target.value)} /></label>
         <label className="field"><span>Full name *</span><input value={v.name} placeholder="Dr. Firstname Lastname" onChange={(e) => onName(e.target.value)} /></label>
         <label className="field"><span>Username *</span><input value={v.username} autoComplete="off" placeholder="login name" onChange={(e) => { setUserTouched(true); set('username', e.target.value); }} /></label>
-        <label className="field"><span>Password *</span><input value={v.password} autoComplete="off" placeholder="min 4 characters" onChange={(e) => set('password', e.target.value)} /></label>
+        <label className="field"><span>Password{edit ? '' : ' *'}</span><input value={v.password || ''} autoComplete="off" placeholder={edit ? 'leave blank to keep the current one' : 'min 4 characters'} onChange={(e) => set('password', e.target.value)} /></label>
         <label className="field"><span>Role *</span><select value={v.role} onChange={(e) => onRole(e.target.value)}>{['faculty', 'hod', 'hr', 'dean', 'principal', 'admin'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
         <label className="field"><span>Department</span><select value={v.dept || ''} disabled={!needsDept} onChange={(e) => set('dept', e.target.value)}><option value="">— None —</option>{ERP.DEPARTMENTS.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</select></label>
         <label className="field"><span>Designation *</span><input value={v.designation} placeholder="e.g. Assistant Professor" list="desig-list" onChange={(e) => set('designation', e.target.value)} /></label>
@@ -719,7 +719,7 @@ function Students() {
             { key: 'year', label: 'Year', sort: (u) => u.year, render: (u) => <span className="badge badge-info">{batchLabel(u)}</span> },
             { key: 'batch', label: 'Batch' },
             { key: 'att', label: 'Attendance', noSort: true, render: (u) => { const s = ERP.attendance.summarize(ERP.attendance.forEmp(u.empId)); return s.total ? <><StatusBadge code="P" /> <b>{s.percent}%</b> <small className="muted">· {s.total}d</small></> : <span className="muted small">—</span>; } },
-            { key: 'login', label: 'Login', render: (u) => <span className="cred mono">{u.rollNo}<i>/</i>{u.password}</span> },
+            { key: 'login', label: 'Login', render: (u) => <span className="cred mono">{u.rollNo}<i>/</i>{u.password || '••••••'}</span> },
             { key: 'act', label: '', noSort: true, render: (u) => <button className="btn btn-ghost btn-sm" onClick={() => openStudentModal(u)}>View</button> },
           ]}
         />
@@ -742,7 +742,7 @@ function openStudentModal(u) {
       <dl className="kv" style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '9px 16px', fontSize: 13.5 }}>
         <dt style={{ color: 'var(--muted)', fontWeight: 600 }}>Roll number</dt><dd style={{ margin: 0 }}><code>{u.rollNo}</code></dd>
         <dt style={{ color: 'var(--muted)', fontWeight: 600 }}>College email</dt><dd style={{ margin: 0 }}>{u.email}</dd>
-        <dt style={{ color: 'var(--muted)', fontWeight: 600 }}>Login password</dt><dd style={{ margin: 0 }}><code>{u.password}</code></dd>
+        <dt style={{ color: 'var(--muted)', fontWeight: 600 }}>Login password</dt><dd style={{ margin: 0 }}><code>{u.password || '•••••• (stored hashed)'}</code></dd>
       </dl>
       <h3 style={{ margin: '22px 0 12px' }}>Attendance {s.total ? `· ${s.percent}%` : ''}</h3>
       {s.total ? (

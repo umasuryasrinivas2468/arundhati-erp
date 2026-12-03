@@ -8,6 +8,7 @@ import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, ComingSoon, AnnouncementCard } from '@/components/ui';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { DataTable } from '@/components/DataTable';
+import { Timetable } from '@/components/Timetable';
 import { openModal } from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { FULL_MONTHS, monthRange, greeting, longDate } from '@/lib/dates';
@@ -316,6 +317,7 @@ export default function StudentPage() {
   if (!me) return null;
   const sections = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    { id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <Timetable /> },
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon name="My Attendance" iconName="calendar" /> },
     { id: 'fees', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon name="Fees Payment" iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
     { id: 'hostel', label: 'Hostel', icon: 'bed', render: () => <ComingSoon name="Hostel" iconName="bed" /> },

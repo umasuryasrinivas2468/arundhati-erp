@@ -11,16 +11,19 @@
  *                       each other. -> { ok, ver, behind } (behind: others wrote too, so refetch).
  *   GET  /api/pdf?id=<announcement id> -> the attached PDF (Supabase Storage, private bucket)
  *
- * The whole ERP state is ONE jsonb row in Supabase (erp_state), read/written via its REST API;
- * the erp_state_history trigger keeps restore points (web/supabase-schema.sql).
+ * Data lives in Postgres tables in Supabase (lib/store.js; schema web/db/001_schema.sql), read/written via REST.
+ * Passwords are scrypt hashes in user_credentials; the browser never receives them.
  * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (server only), SESSION_SECRET (>= 32 chars).
  */
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/students';
+import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, save, version, findLogin, checkPassword, setPassword } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
-const ROW = 'arundhati-erp:v3';
 const LEADERS = ['admin', 'principal', 'dean'];
 const PENDING = ['Pending HOD', 'Pending Principal'];
 
@@ -30,36 +33,34 @@ const sbBase = () => {
   if (!url || !key) throw new Error('SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set');
   return { url: url.replace(/\/+$/, ''), auth: { apikey: key, Authorization: `Bearer ${key}` } };
 };
-async function sb(pathAndQuery, init = {}) {
-  const { url, auth } = sbBase();
-  const r = await fetch(`${url}/rest/v1${pathAndQuery}`, { ...init, cache: 'no-store', headers: { ...auth, 'Content-Type': 'application/json', ...init.headers } });
-  if (!r.ok) throw new Error(`Supabase ${init.method || 'GET'} failed (${r.status}): ${await r.text()}`);
-  const text = await r.text();
-  return text ? JSON.parse(text) : null;
+// The data lives in Postgres tables (lib/store.js, schema in db/001_schema.sql). Reads are scoped: each request
+// fetches only the rows its role needs (loadView) or only the rows a write touches (loadForWrite).
+// save(next, ver, base) writes only what differs from base and returns the new version, or null when someone
+// else wrote since our load (caller retries).
+// Pending one-time roster imports (lib/students.js) are applied on the first request after a boot.
+let rosterDone = false;
+async function ensureRoster() {
+  if (rosterDone) return;
+  const cur = await loadUsersLite();
+  const next = applyRosterImports(cur.db);
+  if (!next || await save(next, cur.ver, cur.db)) rosterDone = true; // lost a race: the next request tries again
 }
-const rowQ = `/erp_state?id=eq.${encodeURIComponent(ROW)}`;
-async function load() {
-  const rows = await sb(`${rowQ}&select=data,updated_at`);
-  if (!rows.length) return { db: null, ver: null };
-  const cur = { db: rows[0].data, ver: rows[0].updated_at };
-  // Pending one-time roster imports (lib/students.js) are written on the first request after a deploy.
-  // If another write wins the race, serve the old state; the next request tries again.
-  const next = cur.db && applyRosterImports(cur.db);
-  if (next) { const ver = await save(next, cur.ver); if (ver) return { db: next, ver }; }
-  return cur;
-}
-// Optimistic write: the new version, or null when someone else wrote since our load() (caller retries).
-async function save(db, ver) {
-  const rows = await sb(`${rowQ}&updated_at=eq.${encodeURIComponent(ver)}&select=updated_at`, {
-    method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({ data: db, updated_at: new Date().toISOString() }),
-  });
-  return rows.length === 1 ? rows[0].updated_at : null;
-}
-const sameVer = (a, b) => !!a && !!b && Date.parse(a) === Date.parse(b);
+const sameVer = (a, b) => a != null && b != null && String(a) === String(b);
 
 // ---------- announcement PDFs: Supabase Storage, private bucket (created on first upload) ----------
 const BUCKET = 'announcements';
+// Without SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (local development) files go to a folder on disk instead (same calls, same buckets).
+const FILES_DIR = process.env.LOCAL_FILES_DIR || nodePath.join(process.env.LOCALAPPDATA || os.homedir(), 'arundhati-erp-files');
+async function localStorage(path, init) {
+  const m = /^\/object\/([\w-]+)\/(.+)$/.exec(path);
+  if (!m) return new Response('{}', { status: 200 });                       // POST /bucket: nothing to create
+  const file = nodePath.join(FILES_DIR, m[1], ...m[2].split('/').map(decodeURIComponent));
+  if (!file.startsWith(FILES_DIR)) return new Response('Bad path', { status: 400 });
+  if (init.method === 'POST') { await fs.mkdir(nodePath.dirname(file), { recursive: true }); await fs.writeFile(file, init.body); return new Response('{}', { status: 200 }); }
+  try { return new Response(await fs.readFile(file), { status: 200 }); } catch { return new Response('Not found', { status: 404 }); }
+}
 function storage(path, init = {}) {
+  if (!process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) return localStorage(path, init);
   const { url, auth } = sbBase();
   return fetch(`${url}/storage/v1${path}`, { ...init, cache: 'no-store', headers: { ...auth, ...init.headers } });
 }
@@ -224,7 +225,7 @@ function apply(stored, changes, me) {
         if (coll === 'documents') map.set(k, { ...x, file: cleanFile(x.file) });
         else if (coll === 'regularizations') map.set(k, { ...x, proof: cleanFile(x.proof) });
         else if (coll !== 'users') map.set(k, x);
-        else map.set(k, { ...x, password: me.role === 'admin' && typeof x.password === 'string' && x.password ? x.password : s?.password ?? x.password });
+        else map.set(k, { ...x, password: me.role === 'admin' && typeof x.password === 'string' && x.password ? x.password : undefined }); // hashed by store.save, never kept
       } else if (hr && coll === 'users') {
         if (s) { if (isStaffUser(s) && s.role !== 'hr') map.set(k, { ...s, ...profile(x) }); }
         // New employee: always a plain staff (faculty) login; the code must be free as an id and as a username.
@@ -277,10 +278,8 @@ async function handle(req, op) {
     if (throttled(ip)) return json(429, { ok: false, error: 'Too many attempts. Try again in 15 minutes.' });
     const { username, password } = await body(req);
     const q = String(username || '').trim().toLowerCase();
-    const { db } = await load();
-    const u = typeof password === 'string' && password && (db?.users || []).find((x) =>
-      (String(x.username || '').toLowerCase() === q || String(x.empId).toLowerCase() === q || (x.email && x.email.toLowerCase() === q)) &&
-      typeof x.password === 'string' && sameText(x.password, password));
+    await ensureRoster();
+    const u = typeof password === 'string' && password && await findLogin(q, password);
     if (!u) { miss(ip); return json(401, { ok: false, error: 'Invalid username or password. Please try again.' }); }
     if (FORMER.includes(u.status)) return json(403, { ok: false, error: 'This account is no longer active. Please contact HR.' });
     fails.delete(ip);
@@ -293,23 +292,24 @@ async function handle(req, op) {
   if (!empId) return signedOut();
   // A signed-in user (not former staff) or nothing; used by every endpoint below.
   const actorIn = (db) => { const u = byEmp(db, empId); return u && !FORMER.includes(u.status) ? u : null; };
+  const who = async () => { const u = await getUser(empId); return u && !FORMER.includes(u.status) ? u : null; };
 
   if (op === 'db' && req.method === 'GET') {
     const since = new URL(req.url).searchParams.get('since');
     if (since) {
-      const rows = await sb(`${rowQ}&select=updated_at`);
-      if (sameVer(rows[0]?.updated_at, since)) return json(200, { ok: true, same: true });
+      if (sameVer(await version(), since)) return json(200, { ok: true, same: true });
     }
-    const { db, ver } = await load();
-    const me = actorIn(db);
-    return me ? json(200, { ok: true, db: view(db, me), me: empId, ver }) : signedOut();
+    const me = await who();
+    if (!me) return signedOut();
+    await ensureRoster();
+    const { db, ver } = await loadView(me);
+    return json(200, { ok: true, db: view(db, me), me: empId, ver });
   }
 
   if (op === 'pdf' && req.method === 'GET') {
     const id = new URL(req.url).searchParams.get('id') || '';
-    const { db } = await load();
-    const me = actorIn(db);
-    const a = me && db.announcements.find((x) => x.id === id);
+    const me = await who();
+    const a = me && await getById('announcements', id);
     if (!a || !a.pdf || !visibleTo(a, me)) return json(404, { ok: false, error: 'Not found' });
     const r = await storage(pdfPath(id));
     if (!r.ok) return json(404, { ok: false, error: 'Not found' });
@@ -319,10 +319,9 @@ async function handle(req, op) {
 
   if (op === 'file' && req.method === 'GET') {
     const q = new URL(req.url).searchParams, kind = HR_KINDS[q.get('kind')], id = q.get('id') || '';
-    const { db } = await load();
-    const me = actorIn(db);
+    const me = await who();
     if (!me) return signedOut();
-    const item = kind && (db[kind.coll] || []).find((x) => x.id === id);
+    const item = kind && await getById(kind.coll, id);
     const allowed = item && (LEADERS.includes(me.role) || me.role === 'hr' || item.empId === me.empId);
     const f = allowed && item[kind.field];
     if (!f?.url) return json(404, { ok: false, error: 'Not found' });
@@ -332,24 +331,29 @@ async function handle(req, op) {
     return new Response(r.body, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'Content-Disposition': `inline; filename="${name}"`, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
   }
 
+  // GET /api/timetable -> the signed-in student's weekly pattern (their batch + practical section), bell
+  // schedule, academic calendar and one-off changes. Read-only; resolved per date in the browser (lib/timetable.js).
+  if (op === 'timetable' && req.method === 'GET') {
+    const me = await who();
+    if (!me) return signedOut();
+    if (me.role !== 'student') return json(403, { ok: false, error: 'The timetable is available to students.' });
+    return json(200, { ok: true, ...(await getTimetable(empId)) });
+  }
+
   if (op === 'password' && req.method === 'POST') {
     const { current, next } = await body(req);
     if (typeof next !== 'string' || next.length < 6) return json(400, { ok: false, error: 'New password must be at least 6 characters' });
-    for (let i = 0; i < 5; i++) {
-      const { db, ver } = await load();
-      const me = actorIn(db);
-      if (!me) return signedOut();
-      if (typeof current !== 'string' || !sameText(me.password || '', current)) return json(400, { ok: false, error: 'Current password is incorrect' });
-      const draft = { ...db, users: db.users.map((u) => (u.empId === empId ? { ...u, password: next } : u)) };
-      if (await save(draft, ver)) return json(200, { ok: true });
-    }
-    return json(409, { ok: false, error: 'The server is busy, please try again.' });
+    if (!(await who())) return signedOut();
+    if (typeof current !== 'string' || !(await checkPassword(empId, current))) return json(400, { ok: false, error: 'Current password is incorrect' });
+    await setPassword(empId, next);
+    return json(200, { ok: true });
   }
 
   if (op === 'db' && (req.method === 'PUT' || req.method === 'POST')) {
     const { changes, ver: clientVer } = await body(req);
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return json(400, { ok: false, error: 'Request body must be { changes, ver }' });
-    let cur = await load();
+    await ensureRoster();
+    let cur = await loadForWrite(changes);
     const actor = actorIn(cur.db);
     if (!actor) return signedOut();
     // New HR files go to Storage first: documents from HR/leaders, a regularization proof from its owner.
@@ -371,9 +375,9 @@ async function handle(req, op) {
     for (let i = 0; i < 5; i++) {
       const me = actorIn(cur.db);
       if (!me) return signedOut();
-      const ver = await save(apply(cur.db, changes, me), cur.ver);
+      const ver = await save(apply(cur.db, changes, me), cur.ver, cur.db);
       if (ver) return json(200, { ok: true, ver, behind: !sameVer(cur.ver, clientVer) });
-      cur = await load();
+      cur = await loadForWrite(changes);
     }
     return json(409, { ok: false, error: 'The server is busy, please try again.' });
   }

@@ -141,11 +141,15 @@ const listeners = new Set();
 const emit = () => { listeners.forEach((fn) => { try { fn(); } catch (e) {} }); };
 function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-// -> { db, me, ver } (or { same:true }) when signed in, null when signed out (401), undefined when there's no usable server.
+// -> { db, me, ver } (or { same:true }) when signed in, null when signed out (401) or the server errors (5xx),
+// undefined when there's no usable server (network failure, no API).
 async function serverGet(since) {
   try {
     const res = await fetch(since ? `${API}?since=${encodeURIComponent(since)}` : API, { cache: 'no-store' });
     if (res.status === 401) return null;
+    // The server is there but failing (database down, deploy, bug): stay in server mode, signed out.
+    // Falling through to offline mode would show demo data and accept the seed passwords in the browser.
+    if (res.status >= 500) return null;
     if (!res.ok) return undefined;
     const j = await res.json();
     return j && j.ok ? j : undefined;
