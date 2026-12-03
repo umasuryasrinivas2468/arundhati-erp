@@ -37,6 +37,7 @@ const server = new EmbeddedPostgres({ databaseDir: path.join(tmp, 'pg'), user: '
 await server.initialise(); await server.start();
 const c = new pg.Client({ connectionString: URL_ }); await c.connect();
 await c.query(fs.readFileSync(new URL('../db/001_schema.sql', import.meta.url), 'utf8'));
+await c.query(fs.readFileSync(new URL('../db/006_api.sql', import.meta.url), 'utf8')); // the functions lib/store.js calls
 {
   const known = new Set(users.map((u) => u.empId)), rows = {};
   const add = (t, r) => (rows[t] = rows[t] || []).push(...r);
