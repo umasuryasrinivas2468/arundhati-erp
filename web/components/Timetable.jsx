@@ -6,6 +6,9 @@ import { Icon } from './Icon';
 import { Empty } from './ui';
 import { KIND, DAYS, iso, parseISO, toMin, fmt12, dayInfo, dayRows, nowNext, status, weekStart, addDays } from '@/lib/timetable';
 
+const ABBR = { L: 'Lecture', SGL: 'Small-group learning', SGD: 'Small-group discussion', SDL: 'Self-directed learning', FA: 'Formative assessment',
+  AETCOM: 'Attitude, Ethics & Communication', DVL: 'Dermatology, Venereology & Leprosy' };
+
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const short = (d) => `${d.getDate()} ${MON[d.getMonth()]}`;
 const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
@@ -47,7 +50,7 @@ export function Timetable() {
       <div className="tt-head">
         <div>
           <b>{tt.batch.label}</b>
-          <span className="muted">{tt.batch.phase ? ` · ${tt.batch.phase}` : ''}{tt.section ? ` · Practical batch ${tt.section.name} (roll ${tt.section.from}–${tt.section.to})` : ''}{tt.group ? ` · Clinical group ${tt.group.name} (roll ${tt.group.from}–${tt.group.to})` : ''}</span>
+          <span className="muted">{tt.batch.phase ? ` · ${tt.batch.phase}` : ''}{tt.section ? ` · Practical batch ${tt.section.name} (roll ${tt.section.from}–${tt.section.to})` : ''}{(tt.groups || (tt.group ? [tt.group] : [])).map((g) => ` · Clinical group ${g.name} (roll ${g.from}–${g.to})`).join('')}</span>
         </div>
         <div className="tt-seg">
           <button className={view === 'day' ? 'on' : ''} onClick={() => setView('day')}>Day</button>
@@ -88,30 +91,34 @@ export function Timetable() {
             {[...new Set(tt.slots.map((s) => s.subject))].map((c) => <span key={c}><i style={{ background: color(c) }} />{name(c)}</span>)}
           </div>
           <p className="muted small" style={{ margin: '12px 0 0' }}>Saturdays and some afternoons change with the week of the month; pick a date above to see that day.</p>
+          {(() => { // the sheets' teaching-mode abbreviations, only those this timetable uses
+            const used = Object.entries(ABBR).filter(([k]) => tt.slots.some((s) => new RegExp(`\\b${k}\\b`).test(s.title || '')));
+            return used.length ? <p className="muted small" style={{ margin: '8px 0 0' }}>{used.map(([k, v]) => <span key={k} style={{ marginRight: 12 }}><b>{k}</b> {v}</span>)}</p> : null;
+          })()}
         </div>
       </div>
-      {tt.postings?.length ? <Postings list={tt.postings} now={now} group={tt.group} /> : null}
+      {tt.postings?.length ? <Postings list={tt.postings} now={now} groups={tt.groups || [tt.group]} /> : null}
     </div>
   );
 }
 
-function Postings({ list, now, group }) {
-  const today = iso(now);
-  // the sheet splits each month in two halves; join neighbouring halves with the same department
+function Postings({ list, now, groups }) {
+  const today = iso(now), many = groups.filter(Boolean).length > 1;
+  // the sheet splits each month in two halves; join neighbouring halves with the same department (and group)
   const rows = list.reduce((a, p) => {
     const last = a.at(-1);
-    if (last && last.posting === p.posting && iso(addDays(parseISO(last.to_date), 1)) === p.from_date) last.to_date = p.to_date;
+    if (last && last.posting === p.posting && last.group === p.group && iso(addDays(parseISO(last.to_date), 1)) === p.from_date) last.to_date = p.to_date;
     else a.push({ ...p });
     return a;
   }, []);
   return (
     <div className="card">
-      <div className="card-head"><div><h3>Clinical postings</h3><p>Group {group?.name} · 10:15 AM – 1:15 PM, Monday to Friday</p></div></div>
+      <div className="card-head"><div><h3>Clinical postings</h3><p>Group {groups.filter(Boolean).map((g) => g.name).join(' and ')}</p></div></div>
       <ul className="tt-hl">
         {rows.map((p) => (
-          <li key={p.from_date} className={p.to_date < today ? 'past' : ''}>
+          <li key={`${p.from_date}-${p.group}`} className={p.to_date < today ? 'past' : ''}>
             <span className="d">{short(parseISO(p.from_date))} – {short(parseISO(p.to_date))}</span>
-            <span className="n">{p.posting}</span>
+            <span className="n">{p.posting}{many && p.group ? <span className="muted"> · group {p.group}</span> : null}</span>
             {p.from_date <= today && today <= p.to_date ? <span className="k event">Now</span> : null}
           </li>
         ))}

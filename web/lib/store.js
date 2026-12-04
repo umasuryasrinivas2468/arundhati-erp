@@ -343,11 +343,17 @@ export async function getTimetable(empId) {
   if (!u?.batch_id) return { batch: null };
   const serial = parseInt(String(u.roll_no || '').slice(-3), 10);
   const full = Number(u.roll_no);                                          // ranges above 999 hold full roll numbers (Final MBBS batch A spans 2023 + 2024 rolls)
-  const pick = (kind) => sections.find((s) => { const n = s.roll_to > 999 ? full : serial; return s.kind === kind && s.roll_from != null && n >= s.roll_from && n <= s.roll_to; }) || null;
-  const section = pick('practical'), group = pick('clinical');           // practical batch A/B/C, clinical-posting group A1..D2
+  const all = (kind) => sections.filter((s) => { const n = s.roll_to > 999 ? full : serial; return s.kind === kind && s.roll_from != null && n >= s.roll_from && n <= s.roll_to; });
+  const section = all('practical')[0] || null, groups = all('clinical');  // practical batch A/B/C; clinical-posting group(s) (Final Part II has a 4-week and a 2-week group)
   const own = periods.filter((p) => p.batch_id);                          // a batch with its own bell times uses only those
-  const { slots, calendar, overrides, postings } = await call('erp_tt_rest', { batch: u.batch_id, program: u.program_id, sections: [section?.id, group?.id].filter(Boolean), group: group?.id ?? null });
+  const { slots, calendar, overrides, postings } = await call('erp_tt_rest', { batch: u.batch_id, program: u.program_id, sections: [section?.id, ...groups.map((g) => g.id)].filter(Boolean), groups: groups.map((g) => g.id) });
   const range = (x) => x && { name: x.name, from: x.roll_from, to: x.roll_to };
-  return { batch, section: range(section), group: range(group), periods: own.length ? own : periods, subjects, slots, calendar, overrides, postings: group ? postings : [] };
+  const nameOf = new Map(groups.map((g) => [g.id, g.name]));
+  // current / upcoming group first (finished ones last), then in the order their postings begin
+  const today = new Date().toISOString().slice(0, 10), mine = (g) => postings.filter((x) => x.section_id === g.id);
+  const done = (g) => mine(g).length > 0 && mine(g).every((x) => x.to_date < today), starts = (g) => mine(g)[0]?.from_date || '9999';
+  groups.sort((a, b) => done(a) - done(b) || starts(a).localeCompare(starts(b)));
+  return { batch, section: range(section), group: range(groups[0]), groups: groups.map(range), periods: own.length ? own : periods, subjects, slots, calendar, overrides,
+    postings: postings.filter((x) => !x.section_id || nameOf.has(x.section_id)).map(({ section_id, ...x }) => ({ ...x, group: nameOf.get(section_id) })) };
 }
 
