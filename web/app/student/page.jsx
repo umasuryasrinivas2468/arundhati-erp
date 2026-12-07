@@ -316,7 +316,7 @@ function Courses() {
   const [tt, setTt] = useState(null);
   useEffect(() => { fetch('/api/timetable', { cache: 'no-store' }).then((r) => r.json()).then(setTt).catch(() => setTt({ ok: false })); }, []);
   if (!tt) return <div className="card"><p className="muted" style={{ margin: 0 }}>Loading your courses…</p></div>;
-  const used = new Set((tt.slots || []).map((s) => s.subject));
+  const used = new Set((tt.slots || []).map((s) => s.subject).filter((c) => c !== 'CLI' && c !== 'SPO')); // the clinical-posting slot and sports are not courses
   const rows = (tt.subjects || []).filter((s) => used.has(s.code)).map((s) => ({
     code: s.code, name: s.name,
     faculty: [...new Set(tt.slots.filter((x) => x.subject === s.code && x.faculty).map((x) => x.faculty))].join(', '),
