@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import ERP from '@/lib/erp';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
@@ -311,6 +311,29 @@ function Fees({ me }) {
   );
 }
 
+// ---------- Courses: the subjects in my timetable, with whoever is assigned to teach them ----------
+function Courses() {
+  const [tt, setTt] = useState(null);
+  useEffect(() => { fetch('/api/timetable', { cache: 'no-store' }).then((r) => r.json()).then(setTt).catch(() => setTt({ ok: false })); }, []);
+  if (!tt) return <div className="card"><p className="muted" style={{ margin: 0 }}>Loading your courses…</p></div>;
+  const used = new Set((tt.slots || []).map((s) => s.subject));
+  const rows = (tt.subjects || []).filter((s) => used.has(s.code)).map((s) => ({
+    code: s.code, name: s.name,
+    faculty: [...new Set(tt.slots.filter((x) => x.subject === s.code && x.faculty).map((x) => x.faculty))].join(', '),
+  }));
+  const columns = [
+    { key: 'code', label: 'Course code', render: (r) => <code>{r.code}</code> },
+    { key: 'name', label: 'Course name', render: (r) => <b>{r.name}</b> },
+    { key: 'faculty', label: 'Faculty' },
+  ];
+  return (
+    <div className="card">
+      <div className="card-head"><div><h3>My courses</h3><p>{tt.batch?.label || ''}</p></div></div>
+      {rows.length ? <DataTable columns={columns} rows={rows} pageSize={20} /> : <Empty msg="Your courses will appear here once the college publishes your timetable." iconName="cap" />}
+    </div>
+  );
+}
+
 // ================= PAGE =================
 export default function StudentPage() {
   const me = useRequireRole(['student']);
@@ -318,6 +341,7 @@ export default function StudentPage() {
   const sections = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     { id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <Timetable /> },
+    { id: 'courses', label: 'Courses', icon: 'cap', render: () => <Courses /> },
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon name="My Attendance" iconName="calendar" /> },
     { id: 'fees', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon name="Fees Payment" iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
     { id: 'hostel', label: 'Hostel', icon: 'bed', render: () => <ComingSoon name="Hostel" iconName="bed" /> },
