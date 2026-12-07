@@ -23,12 +23,14 @@ const users = [
   { empId: 'H1', username: 'hod', password: 'hodpw', role: 'hod', dept: 'PATH', name: 'Hod' },
   { empId: 'F1', username: 'fac', password: 'facpw', role: 'faculty', dept: 'PATH', name: 'Fac', phone: '999', company: 'AIMS-COLLEGE' },
   { empId: 'F2', username: 'fac2', password: 'fac2pw', role: 'faculty', dept: 'ANAT', name: 'Fac2', company: 'AIMS-HOSPITAL' },
-  { empId: 'S1', rollNo: 'S1', username: 's1', password: 's1pw', role: 'student', name: 'Stu' },
+  { empId: 'S1', rollNo: 'S1', username: 's1', password: 's1pw', role: 'student', name: 'Stu', year: 1 },
   { empId: 'HR1', username: 'hr', password: 'hrpw', role: 'hr', name: 'HR Office' },
   { empId: '2308364039', rollNo: '2308364039', username: '2308364039@aims.ac.in', password: 'changed', role: 'student', name: 'Revella Angeleena' },
 ];
 const fixture = { users, attendance: [{ empId: 'F1', date: '2026-11-01', status: 'P' }, { empId: 'F2', date: '2026-11-01', status: 'A' }],
-  leaves: [{ id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Pending HOD', history: [] }], announcements: [{ id: 'A1', title: 'hospital only', audience: ['hospital'] }],
+  leaves: [{ id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Pending HOD', history: [] }], announcements: [{ id: 'A1', title: 'hospital only', audience: ['hospital'] },
+    { id: 'A3', title: '1st years', audience: ['year:1'] }, { id: 'A4', title: 'pathology', audience: ['dept:PATH'] },
+    { id: 'A5', title: 'all staff', audience: ['staff'] }, { id: 'A6', title: 'all students', audience: ['students'] }, { id: 'A7', title: '2nd years', audience: ['year:2'] }],
   notifications: [{ id: 'N1', to: 'F2', text: 'x', read: false }], uploads: [], feePayments: [] };
 
 // ---------- a throwaway Postgres with the schema and the fixture ----------
@@ -99,7 +101,7 @@ try {
   r = await call('/db', { sid: fac }); assert.equal(r.j.me, 'F1'); const fv = r.j.db; const fver = r.j.ver;
   assert.ok(noPw(fv)); assert.ok(!fv.users.some((u) => u.role === 'student'));
   assert.deepEqual(fv.attendance.map((a) => a.empId), ['F1']); assert.equal(fv.leaves.length, 0); assert.equal(fv.notifications.length, 0);
-  assert.equal(fv.announcements.length, 0); assert.equal(fv.users.find((u) => u.empId === 'F2').phone, undefined);
+  assert.deepEqual(fv.announcements.map((a) => a.id).sort(), ['A4', 'A5']); assert.equal(fv.users.find((u) => u.empId === 'F2').phone, undefined);
   assert.equal((await call(`/db?since=${encodeURIComponent(fver)}`, { sid: fac })).j.same, true);
 
   step = 'faculty writes limited';
@@ -116,13 +118,14 @@ try {
 
   step = 'HOD';
   const hod = await login('hod', 'hodpw');
-  r = await call('/db', { sid: hod }); assert.deepEqual(r.j.db.leaves.map((l) => l.id), ['L1']); assert.equal(r.j.db.announcements.length, 1);
+  r = await call('/db', { sid: hod }); assert.deepEqual(r.j.db.leaves.map((l) => l.id), ['L1']); assert.equal(r.j.db.announcements.length, 6);
   await put(hod, { leaves: { put: [{ ...r.j.db.leaves[0], status: 'Pending Principal', history: [{ by: 'H1' }] }, { id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Rejected' }] } }, r.j.ver);
   await fresh(); assert.equal(find('leaves', 'L1').status, 'Pending Principal'); assert.equal(find('leaves', 'L2').status, 'Pending HOD');
 
   step = 'student';
   const stu = await login('s1', 's1pw'); r = await call('/db', { sid: stu });
   assert.ok(noPw(r.j.db)); assert.equal(r.j.db.users.filter((u) => u.role === 'student').length, 1);
+  assert.deepEqual(r.j.db.announcements.map((a) => a.id).sort(), ['A3', 'A6']); // no staff notices, no other year's
 
   step = 'principal + dean concurrent';
   const pr = await login('prin', 'prinpw'), dn = await login('dean', 'deanpw');
@@ -156,6 +159,14 @@ try {
   r = await call('/db', { sid: hr }); const hv = r.j.db;
   assert.ok(noPw(hv)); assert.ok(!hv.users.some((u) => u.role === 'student' || u.role === 'admin'));
   assert.ok(hv.users.some((u) => u.empId === 'F2')); assert.deepEqual(hv.feePayments, []);
+  assert.deepEqual(hv.announcements.map((a) => a.id), ['A5']);
+  step = 'HR posts a notice for 1st years';
+  await put(hr, { announcements: { put: [{ id: 'A8', title: 'fee notice', by: 'HR1', audience: ['year:1'] }, { id: 'A9', title: 'forged', by: 'P1', audience: ['all'] }], del: ['A5'] } }, null);
+  await fresh(); assert.ok(find('announcements', 'A8')); assert.equal(find('announcements', 'A9'), undefined); assert.ok(find('announcements', 'A5'));
+  assert.deepEqual((await call('/db', { sid: stu })).j.db.announcements.map((a) => a.id).sort(), ['A3', 'A6', 'A8']);
+  assert.ok((await call('/db', { sid: hr })).j.db.announcements.some((a) => a.id === 'A8')); // the poster sees their own
+  await put(hr, { announcements: { del: ['A8'] } }, null); await fresh(); assert.equal(find('announcements', 'A8'), undefined);
+  step = 'HR profiles (writes)';
   const f2 = hv.users.find((u) => u.empId === 'F2');
   await put(hr, { users: { put: [
     { ...f2, joinDate: '2026-06-10', status: 'on-leave', role: 'admin', password: 'x', username: 'zz' },

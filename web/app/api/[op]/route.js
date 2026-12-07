@@ -143,8 +143,8 @@ const publicUser = ({ empId, name, role, designation, dept, company }) => ({ emp
 const COMPANY_GROUP = { 'AIMS-DOCTORS': 'doctors', 'AIMS-COLLEGE': 'college', 'AIMS-HOSPITAL': 'hospital', 'AIMS-OTHER STAFF': 'other' };
 function visibleTo(a, u) {
   const aud = a.audience && a.audience.length ? a.audience : ['all'];
-  if (aud.includes('all') || ['admin', 'principal', 'dean', 'hod'].includes(u.role)) return true;
-  const groups = u.role === 'student' ? ['students'] : COMPANY_GROUP[u.company] ? [COMPANY_GROUP[u.company]] : [];
+  if (aud.includes('all') || a.by === u.empId || ['admin', 'principal', 'dean', 'hod'].includes(u.role)) return true;
+  const groups = u.role === 'student' ? ['students', `year:${u.year}`] : ['staff', COMPANY_GROUP[u.company], u.dept && `dept:${u.dept}`].filter(Boolean);
   return aud.some((g) => groups.includes(g));
 }
 function view(db, me) {
@@ -238,6 +238,8 @@ function apply(stored, changes, me) {
         if (staffIds.has(x.empId) && /^\d{4}-\d{2}-\d{2}$/.test(x.date) && ['P', 'A', 'L', 'HD', 'OD'].includes(x.status)) {
           map.set(k, { ...(s || { empId: x.empId, date: x.date, inTime: '', outTime: '' }), status: x.status, ...(x.regularized ? { regularized: str(x.regularized, 80) } : {}) });
         }
+      } else if (hr && coll === 'announcements') {
+        if (!s && x.by === me.empId && typeof x.title === 'string') map.set(k, x);
       } else if (hr && coll === 'reviews') {
         if (staffIds.has(x.empId)) map.set(k, cleanReview(x));
       } else if (hr && coll === 'documents') {
@@ -264,6 +266,7 @@ function apply(stored, changes, me) {
     }
     if (leader && Array.isArray(c.del)) for (const k of c.del) map.delete(k);
     else if (hr && ['reviews', 'documents'].includes(coll) && Array.isArray(c.del)) for (const k of c.del) map.delete(k);
+    else if (hr && coll === 'announcements' && Array.isArray(c.del)) for (const k of c.del) { if (map.get(k)?.by === me.empId) map.delete(k); }
     db[coll] = [...map.values()];
   }
   if (leader && typeof changes.institution === 'string') db.institution = changes.institution;
@@ -367,7 +370,7 @@ async function handle(req, op) {
     }
     // New PDFs go to Storage first; the state keeps only name/size + a link.
     for (const a of Array.isArray(changes.announcements?.put) ? changes.announcements.put : []) {
-      if (LEADERS.includes(actor.role) && typeof a?.pdf?.dataUrl === 'string' && typeof a.id === 'string') {
+      if ((LEADERS.includes(actor.role) || actor.role === 'hr') && typeof a?.pdf?.dataUrl === 'string' && typeof a.id === 'string') {
         const size = await uploadPdf(a.id, a.pdf.dataUrl);
         a.pdf = { name: String(a.pdf.name || 'attachment.pdf'), size, url: `/api/pdf?id=${encodeURIComponent(a.id)}` };
       }

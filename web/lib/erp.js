@@ -469,15 +469,21 @@ const leaves = {
 };
 
 // ---------- announcements & notifications ----------
-// Audience groups a Dean/Principal can target. Membership is derived from the
-// user's role (students) or their `company` (staff split).
+// Audience groups whoever posts a notice can target. Students: all students + their year;
+// staff: all staff + their `company` group + their department.
 const ANNOUNCEMENT_AUDIENCES = [
-  { id: 'students', label: 'Students' },
+  { id: 'students', label: 'All students' },
+  { id: 'year:1', label: '1st years' },
+  { id: 'year:2', label: '2nd years' },
+  { id: 'year:3', label: '3rd years' },
+  { id: 'year:4', label: '4th years' },
+  { id: 'staff', label: 'All faculty / staff' },
   { id: 'doctors', label: 'Doctors' },
   { id: 'college', label: 'Faculty / College staff' },
   { id: 'hospital', label: 'Hospital staff' },
   { id: 'other', label: 'Other staff' },
 ];
+// Plus one group per department: 'dept:<code>' (staff of that department).
 const COMPANY_GROUP = { 'AIMS-DOCTORS': 'doctors', 'AIMS-COLLEGE': 'college', 'AIMS-HOSPITAL': 'hospital', 'AIMS-OTHER STAFF': 'other' };
 
 const announcements = {
@@ -486,15 +492,15 @@ const announcements = {
   // Which audience groups a user belongs to.
   groupsOf(user) {
     if (!user) return [];
-    if (user.role === 'student') return ['students'];
-    const g = COMPANY_GROUP[user.company];
-    return g ? [g] : [];
+    if (user.role === 'student') return ['students', `year:${user.year}`];
+    return ['staff', COMPANY_GROUP[user.company], user.dept && `dept:${user.dept}`].filter(Boolean);
   },
   // Can this user see this announcement?
   visibleTo(a, user) {
     const aud = (a.audience && a.audience.length) ? a.audience : ['all'];
     if (aud.includes('all')) return true;
     if (!user) return false;
+    if (a.by === user.empId) return true; // the poster always sees their own notice
     // Admin / Principal / Dean / HOD always see every notice (oversight).
     if (['admin', 'principal', 'dean', 'hod'].includes(user.role)) return true;
     return aud.some((g) => announcements.groupsOf(user).includes(g));
@@ -504,8 +510,9 @@ const announcements = {
   audienceLabel(a) {
     const aud = (a.audience && a.audience.length) ? a.audience : ['all'];
     if (aud.includes('all')) return 'Everyone';
-    return aud.map((g) => ANNOUNCEMENT_AUDIENCES.find((x) => x.id === g)?.label || g).join(', ');
+    return aud.map(announcements.groupLabel).join(', ');
   },
+  groupLabel: (g) => (g.startsWith('dept:') ? DEPARTMENTS.find((d) => d.code === g.slice(5))?.name || g.slice(5) : ANNOUNCEMENT_AUDIENCES.find((x) => x.id === g)?.label || g),
   // Priority badge metadata ({ label, cls }) for a notice or priority string.
   priorityMeta(x) {
     const p = (typeof x === 'string' ? x : x?.priority) || 'medium';

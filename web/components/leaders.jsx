@@ -666,9 +666,16 @@ function NewAnnouncementBody({ titleRef, bodyRef, audienceRef, priorityRef, pdfR
           {ERP.announcements.AUDIENCES.map((g) => (
             <button type="button" key={g.id} className={`aud-chip${!isAll && sel.includes(g.id) ? ' on' : ''}`} onClick={() => toggle(g.id)}>{g.label}</button>
           ))}
+          {sel.filter((id) => id.startsWith('dept:')).map((id) => (
+            <button type="button" key={id} className="aud-chip on" title="Remove" onClick={() => toggle(id)}>{ERP.announcements.groupLabel(id)} ✕</button>
+          ))}
         </div>
+        <select style={{ marginTop: 8 }} value="" onChange={(e) => e.target.value && !sel.includes(e.target.value) && toggle(e.target.value)}>
+          <option value="">+ Add a department…</option>
+          {ERP.DEPARTMENTS.map((d) => <option key={d.code} value={`dept:${d.code}`}>{d.name}</option>)}
+        </select>
       </div>
-      <p className="muted small" style={{ margin: 0 }}>{isAll ? 'Visible to everyone — students, doctors and all staff.' : `Visible only to: ${sel.map((id) => ERP.announcements.AUDIENCES.find((x) => x.id === id)?.label || id).join(', ')}.`}</p>
+      <p className="muted small" style={{ margin: 0 }}>{isAll ? 'Visible to everyone — all students and all staff.' : `Visible only to: ${sel.map(ERP.announcements.groupLabel).join(', ')}.`}</p>
     </>
   );
 }
@@ -697,7 +704,7 @@ export function Announcements({ me, canPost = false }) {
         {canPost ? <button className="btn btn-primary" onClick={newAnn}><Icon name="plus" size={16} /> New announcement</button> : null}</div>
       <div className="ann-list">
         {list.length ? list.map((a) => (
-          <AnnouncementCard key={a.id} a={a} onDelete={a.by === me.empId ? () => del(a.id) : null} />
+          <AnnouncementCard key={a.id} a={a} onDelete={a.by === me.empId || me.role === 'admin' ? () => del(a.id) : null} />
         )) : <div className="card"><Empty msg="No announcements yet" iconName="megaphone" /></div>}
       </div>
     </>

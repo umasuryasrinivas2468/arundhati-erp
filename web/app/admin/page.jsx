@@ -11,6 +11,7 @@ import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { downloadXlsx, XLSX } from '@/lib/xlsx';
 import { DOW } from '@/lib/dates';
+import { Announcements } from '@/components/leaders';
 
 const A = ERP.attendance;
 const { iso, today, parseISO, isSunday } = ERP.util;
@@ -768,55 +769,6 @@ function openStudentModal(u) {
 // ======================================================================
 // ANNOUNCEMENTS
 // ======================================================================
-function Announcements({ me }) {
-  useErp();
-  const list = ERP.announcements.all();
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
-
-  const publish = (e) => {
-    e.preventDefault();
-    if (title.trim().length < 3) return toast('Title must be at least 3 characters', 'bad');
-    if (body.trim().length < 5) return toast('Message must be at least 5 characters', 'bad');
-    ERP.announcements.add(title.trim(), body.trim(), me.empId);
-    toast('Announcement published');
-    setTitle(''); setBody('');
-  };
-  const del = async (a) => {
-    if (!(await confirmBox('Delete announcement?', `"${a.title}" will be removed for everyone.`, { okLabel: 'Delete', tone: 'danger' }))) return;
-    ERP.announcements.remove(a.id);
-    toast('Announcement deleted');
-  };
-
-  return (
-    <div className="cols">
-      <div className="card">
-        <div className="card-head"><div><h3>All announcements</h3><p>Visible on every role&apos;s dashboard</p></div><span className="badge badge-muted">{list.length}</span></div>
-        {list.length ? (
-          <div className="ann-list">
-            {list.map((a) => {
-              const by = ERP.users.byEmp(a.by);
-              return (
-                <div className="ann" key={a.id}><span className="ann-ic"><Icon name="megaphone" size={18} /></span><div className="ann-main"><b>{a.title}</b><p>{a.body}</p>
-                  <small className="muted">{by ? `${by.name} · ${by.designation}` : a.by} · {ERP.fmt.dateTime(a.at)} ({ERP.fmt.ago(a.at)})</small></div>
-                  <div className="acts"><button className="icon-btn danger" title="Delete" aria-label="Delete" onClick={() => del(a)}><Icon name="trash" size={15} /></button></div></div>
-              );
-            })}
-          </div>
-        ) : <Empty msg="No announcements yet" iconName="megaphone" />}
-      </div>
-      <form className="card" noValidate onSubmit={publish}>
-        <div className="card-head"><div><h3>Post an announcement</h3><p>Posted as {me.name}</p></div></div>
-        <label className="field"><span>Title</span><input maxLength={90} placeholder="e.g. Biometric maintenance on Saturday" value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-        <label className="field"><span>Message</span><textarea rows={5} maxLength={600} placeholder="Details for staff…" value={body} onChange={(e) => setBody(e.target.value)} /></label>
-        <div className="char-count"><span>{body.length}</span>/600</div>
-        <button className="btn btn-primary btn-block" type="submit"><Icon name="megaphone" size={16} /> Publish</button>
-      </form>
-    </div>
-  );
-}
-
-// ======================================================================
 export default function AdminPage() {
   const me = useRequireRole(['admin']);
   if (!me) return null;
@@ -827,7 +779,7 @@ export default function AdminPage() {
     { id: 'records', label: 'Attendance Records', icon: 'calendar', render: () => <Records /> },
     { id: 'staff', label: 'Staff Directory', icon: 'users', render: (u) => <Staff me={u} /> },
     { id: 'students', label: 'Students', icon: 'cap', render: () => <Students /> },
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
+    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

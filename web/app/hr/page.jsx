@@ -8,6 +8,7 @@ import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
 import { Stat, Empty, Avatar } from '@/components/ui';
 import { DataTable } from '@/components/DataTable';
+import { Announcements } from '@/components/leaders';
 import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { downloadXlsx } from '@/lib/xlsx';
@@ -775,6 +776,7 @@ export default function HrPage() {
     { id: 'leave-audit', label: 'Leave Audit', title: 'Leave Rules Audit', icon: 'scale', render: () => <LeaveAudit /> },
     { id: 'leave-balances', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
     { id: 'leave-report', label: 'Monthly Leave Report', icon: 'report', render: () => <MonthlyLeaveReport /> },
+    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
 }
