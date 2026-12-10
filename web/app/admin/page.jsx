@@ -78,7 +78,10 @@ function downloadSample() {
 let uploadPending = null; // { fileName, valid, errors, totalRows, dupes }
 let lastImportedId = null;
 const recFilter = { from: '', to: '', dept: '', status: '', q: '' };
-let recInit = false;
+// The latest date the default "last 7 days" window was built from. It is rebuilt whenever newer attendance
+// arrives; false once the admin picks dates themselves (or opens an upload), so their choice is kept.
+let recAuto = null;
+const showRecords = (from, to) => { Object.assign(recFilter, { from: from || '', to: to || '' }); recAuto = false; goSection('records'); };
 let staffRole = '';
 let studentCourse = '';
 let studentYear = '';
@@ -334,6 +337,7 @@ function Preview({ me, pending, setPending }) {
     const up = A.importRows(valid, fileName, me.empId);
     lastImportedId = up.id;
     uploadPending = null;
+    Object.assign(recFilter, { from: up.from, to: up.to }); recAuto = false; // Records opens on this upload's dates
     toast(`Imported ${up.rows} records${up.replaced ? ` (${up.replaced} updated)` : ''}`);
     goSection('history');
   };
@@ -437,7 +441,7 @@ function History() {
           { key: 'rows', label: 'Rows', align: 'right', render: (u) => { const l = live.get(u.id) || 0; return <><b>{u.rows.toLocaleString('en-IN')}</b>{l !== u.rows ? <><br /><small className="muted" title="Records still owned by this upload (others were overwritten by later uploads)">{l.toLocaleString('en-IN')} live</small></> : null}{u.replaced ? <><br /><small className="muted">{u.replaced} overwritten</small></> : null}</>; } },
           { key: 'from', label: 'Date range', sort: (u) => rangeOf(u)[0] || '', render: (u) => { const [f, t] = rangeOf(u); return f ? `${ERP.fmt.date(f)}${t !== f ? ` – ${ERP.fmt.date(t)}` : ''}` : '—'; } },
           { key: 'act', label: '', noSort: true, render: (u) => (
-            <div className="acts"><button className="icon-btn" title="Export records as .xlsx" aria-label="Export" onClick={() => exportUpload(u)}><Icon name="download" size={15} /></button><button className="icon-btn danger" title="Delete upload" aria-label="Delete" onClick={() => delUpload(u)}><Icon name="trash" size={15} /></button></div>
+            <div className="acts"><button className="icon-btn" title="View these records" aria-label="View records" onClick={() => { const [f, t] = rangeOf(u); showRecords(f, t); }}><Icon name="eye" size={15} /></button><button className="icon-btn" title="Export records as .xlsx" aria-label="Export" onClick={() => exportUpload(u)}><Icon name="download" size={15} /></button><button className="icon-btn danger" title="Delete upload" aria-label="Delete" onClick={() => delUpload(u)}><Icon name="trash" size={15} /></button></div>
           ) },
         ]}
       />
@@ -452,12 +456,13 @@ function Records() {
   useErp();
   const [, bump] = useReducer((x) => x + 1, 0);
   const latest = A.latestDate();
-  if (!recInit && latest) { recInit = true; recFilter.to = latest; const d = parseISO(latest); d.setDate(d.getDate() - 6); recFilter.from = iso(d); }
+  if (latest && recAuto !== false && recAuto !== latest) { recAuto = latest; recFilter.to = latest; const d = parseISO(latest); d.setDate(d.getDate() - 6); recFilter.from = iso(d); }
 
-  const setF = (k, v) => { recFilter[k] = v; bump(); };
+  const setF = (k, v) => { recFilter[k] = v; if (k === 'from' || k === 'to') recAuto = false; bump(); };
   const preset = (p) => {
     const end = A.latestDate() || today();
-    if (p === 'clear') { Object.assign(recFilter, { from: '', to: '', dept: '', status: '', q: '' }); recInit = false; }
+    recAuto = false;
+    if (p === 'clear') { Object.assign(recFilter, { from: '', to: '', dept: '', status: '', q: '' }); recAuto = null; }
     else if (p === 'all') Object.assign(recFilter, { from: '', to: '' });
     else if (p === 'latest') Object.assign(recFilter, { from: end, to: end });
     else { const d = parseISO(end); d.setDate(d.getDate() - (+p - 1)); Object.assign(recFilter, { from: iso(d), to: end }); }
