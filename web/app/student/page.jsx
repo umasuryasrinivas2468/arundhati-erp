@@ -346,7 +346,12 @@ export default function StudentPage() {
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon name="My Attendance" iconName="calendar" /> },
     { id: 'fees', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon name="Fees Payment" iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
     { id: 'hostel', label: 'Hostel', icon: 'bed', render: () => <ComingSoon name="Hostel" iconName="bed" /> },
-    { id: 'transport', label: 'Transport', icon: 'bus', render: () => <ComingSoon name="Transport" iconName="bus" /> },
+    { id: 'transport', label: 'Transport', icon: 'bus', render: () => (
+      <ComingSoon name="Transport" iconName="bus">
+        {/* Google Maps directions to the campus, from wherever the student is */}
+        <a className="btn btn-primary" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent('Arundhati Institute of Medical Sciences, Hyderabad')}`} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /> Reach us</a>
+      </ComingSoon>
+    ) },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
     { id: 'profile', label: 'Profile', icon: 'id', render: (u) => <Profile me={u} /> },
   ];
