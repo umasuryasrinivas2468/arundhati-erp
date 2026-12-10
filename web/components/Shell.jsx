@@ -37,7 +37,7 @@ export function Shell({ user, sections }) {
     return () => document.removeEventListener('click', onDoc);
   }, []);
 
-  const active = sections.find((s) => s.id === hash) || sections[0];
+  const active = sections.find((s) => s.id === hash && !s.href) || sections[0]; // href: an outside link, not a page
 
   // Keep document title + scroll in sync with the active section.
   useEffect(() => {
@@ -71,7 +71,7 @@ export function Shell({ user, sections }) {
           {sections.map((s) => {
             const n = s.badge ? s.badge() : 0;
             return (
-              <a key={s.id} href={`#${s.id}`} className={active.id === s.id ? 'active' : ''}>
+              <a key={s.id} href={s.href || `#${s.id}`} className={active.id === s.id ? 'active' : ''} {...(s.href ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
                 <Icon name={s.icon || 'home'} />
                 <span>{s.label}</span>
                 {s.badge && n ? <em className="nav-badge">{n}</em> : null}

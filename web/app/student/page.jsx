@@ -342,6 +342,7 @@ export default function StudentPage() {
     { id: 'dashboard', label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     { id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <Timetable /> },
     { id: 'courses', label: 'Courses', icon: 'cap', render: () => <Courses /> },
+    { id: 'lms', label: 'LMS', icon: 'file', href: 'https://lms.aims.ac.in/' },
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon name="My Attendance" iconName="calendar" /> },
     { id: 'fees', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon name="Fees Payment" iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
     { id: 'hostel', label: 'Hostel', icon: 'bed', render: () => <ComingSoon name="Hostel" iconName="bed" /> },
