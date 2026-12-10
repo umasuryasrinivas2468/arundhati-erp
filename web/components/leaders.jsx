@@ -228,7 +228,7 @@ export function openLeaveModal(id, { actions } = {}) {
         <div><small>Dates</small><b>{dateRange(l)}</b></div>
         <div><small>Working days</small><b>{l.halfDay ? 'Half day (0.5)' : l.days}</b></div>
         <div><small>Applied</small><b>{F.dateTime(l.appliedAt)}</b></div>
-        <div><small>{l.type} balance</small><b>{bal && bal.quota != null ? `${bal.remaining} of ${bal.quota} left` : 'No cap'}</b></div>
+        <div><small>{l.type} balance</small><b>{bal && bal.available != null ? `${bal.available} available (2/month)` : bal && bal.quota != null ? `${bal.remaining} of ${bal.quota} left` : 'No cap'}</b></div>
       </div>
       <div className="ld-sub">Reason</div><p className="ld-quote">{l.reason}</p>
       <div className="ld-sub">Approval trail</div>
@@ -354,7 +354,8 @@ export function ApprovalQueue({ me, onAct }) {
   const card = (l) => {
     const u = ERP.users.byEmp(l.empId) || { name: l.empId, designation: '', dept: null, role: '' };
     const bal = ERP.leaves.balance(l.empId).find((b) => b.code === l.type);
-    const after = bal.quota == null ? null : bal.remaining - l.days;
+    // CL: pending leaves (this one included) are already taken off `available`, so there is no "after".
+    const after = bal.quota == null ? null : bal.available != null ? bal.available : bal.remaining - l.days;
     const others = ERP.leaves.all().filter((x) => x.id !== l.id && x.empId !== l.empId && LIVE.includes(x.status) && x.from <= l.to && x.to >= l.from && ERP.users.byEmp(x.empId)?.dept === u.dept && u.dept);
     const starts = Math.round((U.parseISO(l.from) - U.parseISO(U.today())) / 86400000);
     const soon = starts < 0 ? `Started ${-starts}d ago` : starts <= 2 ? (starts === 0 ? 'Starts today' : `Starts in ${starts}d`) : '';
@@ -366,7 +367,7 @@ export function ApprovalQueue({ me, onAct }) {
         <div className="ld-facts">
           <div><small>Dates</small><b>{dateRange(l)}</b></div>
           <div><small>Days</small><b>{l.halfDay ? '½' : l.days}</b></div>
-          <div><small>{l.type} balance</small><b className={after != null && after < 0 ? 'neg' : ''} title="Remaining after approving this request">{bal.quota == null ? 'No cap' : `${bal.remaining} → ${after} / ${bal.quota}`}</b></div>
+          <div><small>{l.type} balance</small><b className={after != null && after < 0 ? 'neg' : ''} title="Remaining after approving this request">{bal.quota == null ? 'No cap' : bal.available != null ? `${bal.available} available (2/month)` : `${bal.remaining} → ${after} / ${bal.quota}`}</b></div>
         </div>
         <p className="ld-quote">{l.reason}</p>
         {!isHod && (rec ? (

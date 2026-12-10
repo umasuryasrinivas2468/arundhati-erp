@@ -7,6 +7,7 @@ import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard } from '@/components/ui';
 import { DataTable } from '@/components/DataTable';
+import { clAvailable } from '@/lib/leaveRules';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
@@ -354,7 +355,7 @@ function Profile({ me }) {
 function Apply({ me }) {
   useErp();
   const bal = ERP.leaves.balance(me.empId);
-  const avail = (b) => (b.quota == null ? Infinity : b.remaining - b.pending);
+  const avail = (b) => (b.quota == null ? Infinity : b.available != null ? b.available : b.remaining - b.pending);
   const h = hodOf(me), p = principal();
   const firstType = (bal.find((b) => avail(b) > 0) || bal[0]).code;
   const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); if (d.getDay() === 0) d.setDate(d.getDate() + 1); return util.iso(d); })();
@@ -373,7 +374,8 @@ function Apply({ me }) {
   const wd = (from && toVal) ? util.workingDays(from, toVal).length : 0;
   const total = (from && toVal) ? util.daysBetween(from, toVal).length : 0;
   const n = effHalf ? 0.5 : wd;
-  const a = avail(b);
+  // CL: what is available by the month the leave ends (2 are added each month), as the server checks it.
+  const a = b.code === 'CL' && from && toVal ? clAvailable(ERP.leaves.all(), me.empId, toVal.slice(0, 4) === from.slice(0, 4) ? toVal : `${from.slice(0, 4)}-12-31`) : avail(b);
   const over = b.quota != null && n > a;
   const sundays = total - wd;
   const len = reason.length;
@@ -417,7 +419,7 @@ function Apply({ me }) {
                 </div>
                 <div>
                   <div className="muted small" style={{ fontWeight: 600 }}>{bc.name}</div>
-                  <div className="big">{bc.quota == null ? '∞' : av}{bc.quota == null ? null : <small> / {bc.quota} left</small>}</div>
+                  <div className="big">{bc.quota == null ? '∞' : av}{bc.quota == null ? null : bc.available != null ? <small> available · {bc.quota} a year</small> : <small> / {bc.quota} left</small>}</div>
                 </div>
                 {bc.quota == null ? <div className="meter"><div style={{ width: 0 }} /></div> : <Meter pct={100 - pct} tone={pct >= 90 ? 'bad' : pct >= 60 ? 'warn' : 'ok'} />}
                 <div className="nums"><span>Used <b>{bc.used}</b></span><span>Pending <b>{bc.pending}</b></span></div>
@@ -434,7 +436,7 @@ function Apply({ me }) {
             <select value={type} onChange={(e) => { setType(e.target.value); clearErr(); }}>
               {bal.map((bc) => (
                 <option key={bc.code} value={bc.code} disabled={bc.quota != null && avail(bc) <= 0}>
-                  {bc.name} ({bc.code}) — {bc.quota == null ? 'no limit' : `${avail(bc)} of ${bc.quota} remaining`}
+                  {bc.name} ({bc.code}) — {bc.quota == null ? 'no limit' : bc.available != null ? `${avail(bc)} available (2 a month)` : `${avail(bc)} of ${bc.quota} remaining`}
                 </option>
               ))}
             </select>
