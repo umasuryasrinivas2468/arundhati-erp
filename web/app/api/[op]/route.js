@@ -20,7 +20,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/students';
-import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, save, version, findLogin, checkPassword, setPassword } from '@/lib/store';
+import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
@@ -337,10 +337,11 @@ async function handle(req, op) {
   // GET /api/timetable -> the signed-in student's weekly pattern (their batch + practical section), bell
   // schedule, academic calendar and one-off changes. Read-only; resolved per date in the browser (lib/timetable.js).
   if (op === 'timetable' && req.method === 'GET') {
-    const me = await who();
+    const one = await getUserAndTimetable(empId);                  // one database round trip; null until db/010 is run
+    const me = one ? (one.me && !FORMER.includes(one.me.status) ? one.me : null) : await who();
     if (!me) return signedOut();
     if (me.role !== 'student') return json(403, { ok: false, error: 'The timetable is available to students.' });
-    return json(200, { ok: true, ...(await getTimetable(empId)) });
+    return json(200, { ok: true, ...(one ? one.tt : await getTimetable(empId)) });
   }
 
   if (op === 'password' && req.method === 'POST') {

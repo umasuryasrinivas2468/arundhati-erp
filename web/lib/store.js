@@ -338,15 +338,15 @@ export async function setPassword(empId, password) {
 
 // ---------- timetable (read-only for students; only their batch + section) ----------
 // Section (practical batch A/B/C) comes from the roll number's serial (last 3 digits) and the section's roll range.
-export async function getTimetable(empId) {
-  const { user: u, batch, sections, periods, subjects } = await call('erp_tt_base', { emp: empId });
-  if (!u?.batch_id) return { batch: null };
+// The student's practical batch (A/B/C) and clinical-posting group(s), from the roll-number ranges.
+function pickSections(u, sections) {
   const serial = parseInt(String(u.roll_no || '').slice(-3), 10);
   const full = Number(u.roll_no);                                          // ranges above 999 hold full roll numbers (Final MBBS batch A spans 2023 + 2024 rolls)
   const all = (kind) => sections.filter((s) => { const n = s.roll_to > 999 ? full : serial; return s.kind === kind && s.roll_from != null && n >= s.roll_from && n <= s.roll_to; });
-  const section = all('practical')[0] || null, groups = all('clinical');  // practical batch A/B/C; clinical-posting group(s) (Final Part II has a 4-week and a 2-week group)
+  return { section: all('practical')[0] || null, groups: all('clinical') }; // Final Part II has a 4-week and a 2-week group
+}
+function shape({ batch, periods, subjects }, section, groups, { slots, calendar, overrides, postings }) {
   const own = periods.filter((p) => p.batch_id);                          // a batch with its own bell times uses only those
-  const { slots, calendar, overrides, postings } = await call('erp_tt_rest', { batch: u.batch_id, program: u.program_id, sections: [section?.id, ...groups.map((g) => g.id)].filter(Boolean), groups: groups.map((g) => g.id) });
   const range = (x) => x && { name: x.name, from: x.roll_from, to: x.roll_to };
   const nameOf = new Map(groups.map((g) => [g.id, g.name]));
   // current / upcoming group first (finished ones last), then in the order their postings begin
@@ -355,5 +355,27 @@ export async function getTimetable(empId) {
   groups.sort((a, b) => done(a) - done(b) || starts(a).localeCompare(starts(b)));
   return { batch, section: range(section), group: range(groups[0]), groups: groups.map(range), periods: own.length ? own : periods, subjects, slots, calendar, overrides,
     postings: postings.filter((x) => !x.section_id || nameOf.has(x.section_id)).map(({ section_id, ...x }) => ({ ...x, group: nameOf.get(section_id) })) };
+}
+export async function getTimetable(empId) {
+  const base = await call('erp_tt_base', { emp: empId });
+  if (!base.user?.batch_id) return { batch: null };
+  const { section, groups } = pickSections(base.user, base.sections);
+  const rest = await call('erp_tt_rest', { batch: base.user.batch_id, program: base.user.program_id, sections: [section?.id, ...groups.map((g) => g.id)].filter(Boolean), groups: groups.map((g) => g.id) });
+  return shape(base, section, groups, rest);
+}
+// The signed-in user AND their timetable in one round trip (db/010). null if erp_timetable isn't installed yet.
+let oneCallMissingAt = 0; // when erp_timetable was last found missing: don't pay for asking again for 5 minutes
+export async function getUserAndTimetable(empId) {
+  if (Date.now() - oneCallMissingAt < 5 * 60e3) return null;
+  let t;
+  try { t = await call('erp_timetable', { emp: empId }); }
+  catch (e) { if (/could not find the function|does not exist/i.test(e.message)) { oneCallMissingAt = Date.now(); return null; } throw e; }
+  const me = t.me?.row ? userFromRow(t.me.row, new Map(t.me.batch ? [[t.me.batch.id, t.me.batch]] : [])) : null;
+  if (!t.rest) return { me, tt: { batch: null } };
+  const { section, groups } = pickSections(t.base.user, t.base.sections);
+  const ids = new Set([section?.id, ...groups.map((g) => g.id)].filter(Boolean));
+  const slots = t.rest.slots.filter((x) => !x.section_id || ids.has(x.section_id)).map(({ section_id, ...x }) => x);
+  const postings = t.rest.postings.filter((x) => ids.has(x.section_id));
+  return { me, tt: shape(t.base, section, groups, { ...t.rest, slots, postings }) };
 }
 

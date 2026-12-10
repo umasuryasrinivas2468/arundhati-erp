@@ -8,7 +8,7 @@ import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, ComingSoon, AnnouncementCard } from '@/components/ui';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { DataTable } from '@/components/DataTable';
-import { Timetable } from '@/components/Timetable';
+import { Timetable, fetchTimetable } from '@/components/Timetable';
 import { openModal } from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { FULL_MONTHS, monthRange, greeting, longDate } from '@/lib/dates';
@@ -314,7 +314,7 @@ function Fees({ me }) {
 // ---------- Courses: the subjects in my timetable, with whoever is assigned to teach them ----------
 function Courses() {
   const [tt, setTt] = useState(null);
-  useEffect(() => { fetch('/api/timetable', { cache: 'no-store' }).then((r) => r.json()).then(setTt).catch(() => setTt({ ok: false })); }, []);
+  useEffect(() => { fetchTimetable().then(setTt).catch(() => setTt({ ok: false })); }, []);
   if (!tt) return <div className="card"><p className="muted" style={{ margin: 0 }}>Loading your courses…</p></div>;
   const used = new Set((tt.slots || []).map((s) => s.subject).filter((c) => c !== 'CLI' && c !== 'SPO')); // the clinical-posting slot and sports are not courses
   const rows = (tt.subjects || []).filter((s) => used.has(s.code)).map((s) => ({

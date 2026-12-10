@@ -2,6 +2,7 @@
 /* Student timetable: live "now" card, week strip, day list / week grid, holidays. Data: GET /api/timetable;
  * every date is resolved with lib/timetable.js (weekly pattern + "which Saturday" rules + calendar + one-off changes). */
 import { useEffect, useMemo, useState } from 'react';
+import ERP from '@/lib/erp';
 import { Icon } from './Icon';
 import { Empty } from './ui';
 import { KIND, DAYS, iso, parseISO, toMin, fmt12, dayInfo, dayRows, nowNext, status, weekStart, addDays } from '@/lib/timetable';
@@ -13,6 +14,18 @@ const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct
 const short = (d) => `${d.getDate()} ${MON[d.getMonth()]}`;
 const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
 
+// The last /api/timetable answer, shared by the Timetable and Courses pages: switching between them is instant.
+// Kept per signed-in user, for 5 minutes; a failed answer is not kept.
+let cached = null; // { who, at, p }
+export function fetchTimetable(fresh = false) {
+  const who = ERP.auth.current()?.empId;
+  if (!fresh && cached && cached.who === who && Date.now() - cached.at < 5 * 60e3) return cached.p;
+  const p = fetch('/api/timetable', { cache: 'no-store' }).then((r) => r.json());
+  const mine = (cached = { who, at: Date.now(), p });
+  p.then((j) => { if (!j.ok && cached === mine) cached = null; }, () => { if (cached === mine) cached = null; });
+  return p;
+}
+
 export function Timetable() {
   const [tt, setTt] = useState(null);
   const [err, setErr] = useState('');
@@ -22,13 +35,14 @@ export function Timetable() {
 
   useEffect(() => {
     let live = true;
-    const load = () => fetch('/api/timetable', { cache: 'no-store' }).then((r) => r.json())
+    const load = (fresh) => fetchTimetable(fresh === true)
       .then((j) => { if (!live) return; if (j.ok) { setTt(j); setErr(''); } else setErr(j.error || 'Could not load the timetable'); })
       .catch(() => live && setErr('Could not load the timetable'));
     load();
-    window.addEventListener('focus', load);
+    const refresh = () => load(true); // back to the tab: pick up changes in the background
+    window.addEventListener('focus', refresh);
     const tick = setInterval(() => setNow(new Date()), 30000); // the "now" highlight moves on its own
-    return () => { live = false; window.removeEventListener('focus', load); clearInterval(tick); };
+    return () => { live = false; window.removeEventListener('focus', refresh); clearInterval(tick); };
   }, []);
 
   const subj = useMemo(() => new Map((tt?.subjects || []).map((s) => [s.code, s])), [tt]);
