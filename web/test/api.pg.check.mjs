@@ -12,7 +12,7 @@ import EmbeddedPostgres from 'embedded-postgres';
 import pg from 'pg';
 import { COLLS, rowsFor, hashPassword, verifyPassword, upsert, dbFromTables } from '../lib/store.js';
 
-const PGPORT = 54339, APP = 3196;
+const PGPORT = Number(process.env.CHECK_PG_PORT || 54339), APP = Number(process.env.CHECK_APP_PORT || 3196);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-apicheck-'));
 const URL_ = `postgres://postgres:postgres@localhost:${PGPORT}/postgres`;
 
