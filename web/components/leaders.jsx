@@ -8,6 +8,16 @@ import { DataTable } from './DataTable';
 import { openModal, confirmBox } from './Modal';
 import { toast } from './Toast';
 import { downloadXlsx } from '@/lib/xlsx';
+import { clAvailable, clCheckDate } from '@/lib/leaveRules';
+
+// CL for a request: what is free by the month it ends (2 are added each month), leaving the request itself out,
+// and what is left once it is approved.
+const CL_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function clFor(l) {
+  const by = clCheckDate(l.from, l.to), free = clAvailable(ERP.leaves.all(), l.empId, by, l.id);
+  return { free, after: free - l.days, text: `${free} by ${CL_MON[Number(by.slice(5, 7)) - 1]} ${by.slice(0, 4)} → ${free - l.days} after` };
+}
+
 import {
   PENDING, LIVE, STAFF_ROLES, TYPE_TONE, DOW, MONTHS_LONG,
   addDays, pctTone, short, isStaff, principal, dateRange, daysLabel, greeting, fileStamp,
@@ -228,7 +238,7 @@ export function openLeaveModal(id, { actions } = {}) {
         <div><small>Dates</small><b>{dateRange(l)}</b></div>
         <div><small>Working days</small><b>{l.halfDay ? 'Half day (0.5)' : l.days}</b></div>
         <div><small>Applied</small><b>{F.dateTime(l.appliedAt)}</b></div>
-        <div><small>{l.type} balance</small><b>{bal && bal.available != null ? `${bal.available} available (2/month)` : bal && bal.quota != null ? `${bal.remaining} of ${bal.quota} left` : 'No cap'}</b></div>
+        <div><small>{l.type} balance</small><b>{l.type === 'CL' ? clFor(l).text : bal && bal.quota != null ? `${bal.remaining} of ${bal.quota} left` : 'No cap'}</b></div>
       </div>
       <div className="ld-sub">Reason</div><p className="ld-quote">{l.reason}</p>
       {l.substitute ? <p className="muted small" style={{ margin: '6px 0 0' }}><b>Classes handled by:</b> {ERP.users.byEmp(l.substitute)?.name || l.substitute}{l.coverNote ? ` — ${l.coverNote}` : ''}</p> : null}
@@ -355,8 +365,8 @@ export function ApprovalQueue({ me, onAct }) {
   const card = (l) => {
     const u = ERP.users.byEmp(l.empId) || { name: l.empId, designation: '', dept: null, role: '' };
     const bal = ERP.leaves.balance(l.empId).find((b) => b.code === l.type);
-    // CL: pending leaves (this one included) are already taken off `available`, so there is no "after".
-    const after = bal.quota == null ? null : bal.available != null ? bal.available : bal.remaining - l.days;
+    const cl = l.type === 'CL' ? clFor(l) : null;
+    const after = cl ? cl.after : bal.quota == null ? null : bal.remaining - l.days;
     const others = ERP.leaves.all().filter((x) => x.id !== l.id && x.empId !== l.empId && LIVE.includes(x.status) && x.from <= l.to && x.to >= l.from && ERP.users.byEmp(x.empId)?.dept === u.dept && u.dept);
     const starts = Math.round((U.parseISO(l.from) - U.parseISO(U.today())) / 86400000);
     const soon = starts < 0 ? `Started ${-starts}d ago` : starts <= 2 ? (starts === 0 ? 'Starts today' : `Starts in ${starts}d`) : '';
@@ -368,7 +378,7 @@ export function ApprovalQueue({ me, onAct }) {
         <div className="ld-facts">
           <div><small>Dates</small><b>{dateRange(l)}</b></div>
           <div><small>Days</small><b>{l.halfDay ? '½' : l.days}</b></div>
-          <div><small>{l.type} balance</small><b className={after != null && after < 0 ? 'neg' : ''} title="Remaining after approving this request">{bal.quota == null ? 'No cap' : bal.available != null ? `${bal.available} available (2/month)` : `${bal.remaining} → ${after} / ${bal.quota}`}</b></div>
+          <div><small>{l.type} balance</small><b className={after != null && after < 0 ? 'neg' : ''} title={cl ? 'CL free by the month this leave ends (2 a month) → left after approving it' : 'Remaining after approving this request'}>{cl ? cl.text : bal.quota == null ? 'No cap' : `${bal.remaining} → ${after} / ${bal.quota}`}</b></div>
         </div>
         <p className="ld-quote">{l.reason}</p>
         {l.substitute ? <p className="muted small" style={{ margin: '6px 0 0' }}><b>Classes handled by:</b> {ERP.users.byEmp(l.substitute)?.name || l.substitute}{l.coverNote ? ` — ${l.coverNote}` : ''}</p> : null}
@@ -557,7 +567,8 @@ export function MyLeave({ me }) {
   const valid = from && effTo && effTo >= from;
   const n = halfDay ? 0.5 : (valid ? U.workingDays(from, effTo).length : 0);
   const b = bal.find((x) => x.code === type);
-  const avail = b.quota == null ? null : b.remaining - b.pending;
+  // CL: what is free by the month the leave ends (2 are added each month), the same check apply() makes.
+  const avail = b.quota == null ? null : b.code === 'CL' ? (valid ? clAvailable(ERP.leaves.all(), me.empId, clCheckDate(from, effTo)) : b.available) : b.remaining - b.pending;
 
   const submit = (e) => {
     e.preventDefault();
@@ -583,7 +594,7 @@ export function MyLeave({ me }) {
           return (
             <div className={`ld-bal${type === bb.code ? ' sel' : ''}`} key={bb.code} title={`Apply for ${bb.name}`} onClick={() => setType(bb.code)}>
               <div className="ld-bal-top"><span className="ld-bal-name">{bb.name}</span><TypeBadge code={bb.code} /></div>
-              <div className="ld-bal-val">{bb.quota == null ? <>{bb.used}<small> used</small></> : <>{bb.remaining}<small> / {bb.quota} left</small></>}</div>
+              <div className="ld-bal-val">{bb.quota == null ? <>{bb.used}<small> used</small></> : bb.available != null ? <>{bb.available}<small> available · {bb.quota} a year</small></> : <>{bb.remaining}<small> / {bb.quota} left</small></>}</div>
               {bb.quota == null ? <div className="meter"><div style={{ width: 0 }} /></div> : <Meter pct={bb.quota ? ratio * 100 : 0} tone={ratio > 0.5 ? 'ok' : ratio > 0.2 ? 'warn' : 'bad'} />}
               <div className="ld-bal-foot">{bb.used} used{bb.pending ? ` · ${bb.pending} pending` : ''}</div>
             </div>
@@ -605,7 +616,7 @@ export function MyLeave({ me }) {
         </div>
         <form className="card" onSubmit={submit} noValidate>
           <div className="card-head"><div><h3>Apply for leave</h3><p>{goesTo}</p></div></div>
-          <label className="field"><span>Leave type</span><select value={type} onChange={(e) => setType(e.target.value)}>{bal.map((bb) => <option key={bb.code} value={bb.code}>{bb.name}{bb.quota == null ? '' : ` — ${bb.remaining - bb.pending} available`}</option>)}</select></label>
+          <label className="field"><span>Leave type</span><select value={type} onChange={(e) => setType(e.target.value)}>{bal.map((bb) => <option key={bb.code} value={bb.code}>{bb.name}{bb.quota == null ? '' : bb.available != null ? ` — ${bb.available} available now (2 a month)` : ` — ${bb.remaining - bb.pending} available`}</option>)}</select></label>
           <div className="grid-2">
             <label className="field"><span>From</span><input type="date" value={from} min={t} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
             <label className="field"><span>To</span><input type="date" value={halfDay ? from : effTo} min={from} disabled={halfDay} onChange={(e) => setTo(e.target.value)} /></label>

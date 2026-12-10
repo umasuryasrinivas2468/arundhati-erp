@@ -107,13 +107,14 @@ try {
   step = 'faculty writes limited';
   await put(fac, {
     users: { put: [{ ...users[4], role: 'admin' }], del: ['ADM001'] }, attendance: { del: ['F2|2026-11-01'] },
-    leaves: { put: [{ id: 'L1', empId: 'F1', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Pending HOD', substitute: 'H1', coverNote: 'Mon 9-10', history: [] }, { id: 'LX', empId: 'F1', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Approved' }, { id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Approved' }] },
+    leaves: { put: [{ id: 'L1', empId: 'F1', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Pending HOD', substitute: 'H1', coverNote: 'Mon 9-10' + 'x'.repeat(300), history: [] }, { id: 'L3', empId: 'F1', type: 'CL', from: '2026-12-03', to: '2026-12-03', days: 1, status: 'Pending HOD', substitute: 'F2', history: [] }, { id: 'LX', empId: 'F1', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Approved' }, { id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Approved' }] },
     notifications: { put: [{ id: 'N2', to: 'H1', text: 'Fac applied', read: true }, { id: 'N1', to: 'F2', text: 'x', read: true }] },
   }, fver);
   await fresh();
   assert.equal(S.users.length, users.length + imported); assert.equal(find('users', 'F1', 'empId').role, 'faculty'); assert.equal(S.attendance.length, 2);
   assert.deepEqual(S.leaves.map((l) => `${l.id}:${l.status}`).sort(), ['L1:Pending HOD', 'L2:Pending HOD']);
-  assert.equal(find('leaves', 'L1').substitute, 'H1'); assert.equal(find('leaves', 'L1').coverNote, 'Mon 9-10'); // class cover is kept
+  assert.equal(find('leaves', 'L1').substitute, 'H1'); assert.equal(find('leaves', 'L1').coverNote.length, 200); // class cover is kept, note capped
+  assert.equal(S.leaves.some((l) => l.id === 'L3'), false); // cover from another department is refused
   assert.equal(find('notifications', 'N2').read, false); assert.equal(find('notifications', 'N1').read, false);
   assert.notEqual((await call(`/db?since=${encodeURIComponent(fver)}`, { sid: fac })).j.same, true);
 

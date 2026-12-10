@@ -138,7 +138,8 @@ const FORMER = ['resigned', 'terminated']; // HR status: can no longer sign in
 // ponytail: passwords are stored in plaintext inside the blob (service-role only). Move to scrypt hashes
 // in their own table (as the old server did) once the admin screens stop displaying them.
 const noPassword = ({ password, ...u }) => u;
-const publicUser = ({ empId, name, role, designation, dept, company, status }) => ({ empId, name, role, designation, dept, company, ...(status ? { status } : {}) });
+// status only for former staff, so faculty can leave them out of the class-cover list (nothing else is shared).
+const publicUser = ({ empId, name, role, designation, dept, company, status }) => ({ empId, name, role, designation, dept, company, ...(FORMER.includes(status) ? { status } : {}) });
 // Mirrors announcements.groupsOf/visibleTo in lib/erp.js.
 const COMPANY_GROUP = { 'AIMS-DOCTORS': 'doctors', 'AIMS-COLLEGE': 'college', 'AIMS-HOSPITAL': 'hospital', 'AIMS-OTHER STAFF': 'other' };
 function visibleTo(a, u) {
@@ -250,7 +251,12 @@ function apply(stored, changes, me) {
         // Staff: a new request for themselves, with an uploaded proof.
         if (!s && x.empId === me.empId && x.status === REG.PENDING && cleanFile(x.proof)) map.set(k, cleanReg(x));
       } else if (coll === 'leaves') {
-        if (!s) { if (x.empId === me.empId && PENDING.includes(x.status)) map.set(k, { ...x, history: [] }); }
+        if (!s) {
+          // Class cover (lib/erp.js leaves.apply): a faculty member names a current faculty/HOD colleague of their department.
+          const cover = me.role === 'faculty' ? stored.users.filter((u) => u.empId !== me.empId && me.dept && u.dept === me.dept && ['faculty', 'hod'].includes(u.role) && !FORMER.includes(u.status)) : [];
+          const sub = cover.some((u) => u.empId === x.substitute) ? x.substitute : '';
+          if (x.empId === me.empId && PENDING.includes(x.status) && (sub || !cover.length)) map.set(k, { ...x, substitute: sub, coverNote: str(x.coverNote), history: [] });
+        }
         else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') map.set(k, { ...s, status: x.status, history: x.history });
         else if (me.role === 'hod' && s.empId !== me.empId && deptOf.get(s.empId) === me.dept &&
                  s.status === 'Pending HOD' && ['Pending Principal', 'Rejected'].includes(x.status)) map.set(k, { ...s, status: x.status, history: x.history });

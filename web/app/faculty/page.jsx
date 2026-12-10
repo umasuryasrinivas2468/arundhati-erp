@@ -7,7 +7,7 @@ import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard } from '@/components/ui';
 import { DataTable } from '@/components/DataTable';
-import { clAvailable } from '@/lib/leaveRules';
+import { clAvailable, clCheckDate } from '@/lib/leaveRules';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
@@ -358,7 +358,7 @@ function Apply({ me }) {
   const bal = ERP.leaves.balance(me.empId);
   const avail = (b) => (b.quota == null ? Infinity : b.available != null ? b.available : b.remaining - b.pending);
   const h = hodOf(me), p = principal();
-  const firstType = (bal.find((b) => avail(b) > 0) || bal[0]).code;
+  const firstType = (bal.find((b) => avail(b) > 0) || bal.find((b) => b.code === 'CL') || bal[0]).code;
   const tomorrow = (() => { const d = new Date(); d.setDate(d.getDate() + 1); if (d.getDay() === 0) d.setDate(d.getDate() + 1); return util.iso(d); })();
 
   const [type, setType] = useState(firstType);
@@ -378,8 +378,8 @@ function Apply({ me }) {
   const wd = (from && toVal) ? util.workingDays(from, toVal).length : 0;
   const total = (from && toVal) ? util.daysBetween(from, toVal).length : 0;
   const n = effHalf ? 0.5 : wd;
-  // CL: what is available by the month the leave ends (2 are added each month), as the server checks it.
-  const a = b.code === 'CL' && from && toVal ? clAvailable(ERP.leaves.all(), me.empId, toVal.slice(0, 4) === from.slice(0, 4) ? toVal : `${from.slice(0, 4)}-12-31`) : avail(b);
+  // CL: what is available by the month the leave ends (2 are added each month), the same check apply() makes.
+  const a = b.code === 'CL' && from && toVal ? clAvailable(ERP.leaves.all(), me.empId, clCheckDate(from, toVal)) : avail(b);
   const over = b.quota != null && n > a;
   const sundays = total - wd;
   const len = reason.length;
@@ -412,14 +412,15 @@ function Apply({ me }) {
           {bal.map((bc) => {
             const av = avail(bc);
             const pct = bc.quota ? ((bc.used + bc.pending) / bc.quota) * 100 : 0;
-            const exhausted = bc.quota != null && av <= 0;
+            // CL isn't blocked by today's figure: a leave in a later month (or next year) can still have CL.
+            const exhausted = bc.quota != null && av <= 0 && bc.code !== 'CL';
             const pick = () => { if (exhausted) return toast(`No ${bc.code} balance left`, 'bad'); setType(bc.code); clearErr(); };
             return (
               <div key={bc.code} className={`bal-card${bc.code === type ? ' sel' : ''}`} tabIndex={0} role="button" aria-label={bc.name}
                 onClick={pick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } }}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
                   <span className="code">{bc.code}</span>
-                  {bc.quota == null ? <span className="badge badge-muted">No cap</span> : exhausted ? <span className="badge badge-bad">Exhausted</span> : null}
+                  {bc.quota == null ? <span className="badge badge-muted">No cap</span> : exhausted ? <span className="badge badge-bad">Exhausted</span> : bc.code === 'CL' && av <= 0 ? <span className="badge badge-warn">None this month</span> : null}
                 </div>
                 <div>
                   <div className="muted small" style={{ fontWeight: 600 }}>{bc.name}</div>
@@ -439,7 +440,7 @@ function Apply({ me }) {
           <label className={`field${err?.field === 'type' ? ' err' : ''}`}><span>Leave type</span>
             <select value={type} onChange={(e) => { setType(e.target.value); clearErr(); }}>
               {bal.map((bc) => (
-                <option key={bc.code} value={bc.code} disabled={bc.quota != null && avail(bc) <= 0}>
+                <option key={bc.code} value={bc.code} disabled={bc.quota != null && bc.code !== 'CL' && avail(bc) <= 0}>
                   {bc.name} ({bc.code}) — {bc.quota == null ? 'no limit' : bc.available != null ? `${avail(bc)} available (2 a month)` : `${avail(bc)} of ${bc.quota} remaining`}
                 </option>
               ))}
