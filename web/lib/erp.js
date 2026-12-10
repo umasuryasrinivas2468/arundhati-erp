@@ -349,7 +349,8 @@ const attendance = {
     save();
     return up;
   },
-  uploads: () => db.uploads,
+  // Newest first. The server returns uploads in no particular order, so the list must be sorted here.
+  uploads: () => [...db.uploads].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0)),
   deleteUpload(id) {
     db.attendance = db.attendance.filter((r) => r.uploadId !== id);
     db.uploads = db.uploads.filter((u) => u.id !== id);

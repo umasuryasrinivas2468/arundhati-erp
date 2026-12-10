@@ -25,7 +25,7 @@ const hodOf = (me) => ERP.users.hodOf(me.dept);
 const principal = () => ERP.users.all().find((u) => u.role === 'principal');
 const nameOf = (empId) => ERP.users.byEmp(empId)?.name || empId;
 const dateSpan = (l) => (l.from === l.to ? fmt.date(l.from) : `${fmt.date(l.from)} – ${fmt.date(l.to)}`);
-const latestUpload = () => ERP.attendance.uploads().slice().sort((a, b) => b.at.localeCompare(a.at))[0];
+const latestUpload = () => ERP.attendance.uploads()[0];
 
 // ---------- leave detail modal ----------
 function openLeaveModal(id, me) {
