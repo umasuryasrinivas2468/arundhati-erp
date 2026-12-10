@@ -260,6 +260,13 @@ const users = {
   students: () => db.users.filter((u) => u.role === 'student'),
   byRoll: (roll) => db.users.find((u) => u.role === 'student' && u.rollNo === roll),
   hodOf: (dept) => db.users.find((u) => u.role === 'hod' && u.dept === dept),
+  // Colleagues who can take someone's classes while they are on leave: faculty and the HOD of the same department.
+  coverCandidates(empId) {
+    const me = users.byEmp(empId);
+    if (!me || !me.dept) return [];
+    return db.users.filter((u) => u.empId !== empId && u.dept === me.dept && ['faculty', 'hod'].includes(u.role) && !FORMER_STATUSES.includes(u.status))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
   add(u) {
     if (db.users.some((x) => x.empId === u.empId)) throw new Error(`Employee ID ${u.empId} already exists`);
     if (db.users.some((x) => x.username === u.username)) throw new Error(`Username ${u.username} already taken`);
@@ -423,7 +430,7 @@ const leaves = {
       return b;
     });
   },
-  apply({ empId, type, from, to, reason, halfDay = false }) {
+  apply({ empId, type, from, to, reason, halfDay = false, substitute = '', coverNote = '' }) {
     const u = users.byEmp(empId);
     if (!from || !to || to < from) throw new Error('Choose a valid date range');
     if (!reason || reason.trim().length < 5) throw new Error('Please give a reason (min 5 characters)');
@@ -438,10 +445,15 @@ const leaves = {
       if (days > n) throw new Error(`Only ${n} CL available by ${fmt.date(to)} (${CL_PER_MONTH} are added each month)`);
     } else if (bal.quota != null && bal.remaining - bal.pending < days) throw new Error(`Insufficient ${bal.name} balance (${bal.remaining - bal.pending} available)`);
     const status = u.role === 'faculty' && users.hodOf(u.dept) ? LEAVE_STATE.PENDING_HOD : LEAVE_STATE.PENDING_PRINCIPAL;
-    const l = { id: uid('LV'), empId, type, from, to, days, halfDay, reason: reason.trim(), status, appliedAt: new Date().toISOString(), history: [] };
+    const cover = users.coverCandidates(empId);
+    if (cover.length && !cover.some((c) => c.empId === substitute)) throw new Error('Choose who will handle your classes');
+    const sub = cover.length ? substitute : '';
+    const note = String(coverNote || '').trim().slice(0, 200);
+    const l = { id: uid('LV'), empId, type, from, to, days, halfDay, reason: reason.trim(), substitute: sub, coverNote: note, status, appliedAt: new Date().toISOString(), history: [] };
     db.leaves.push(l);
     const approver = status === LEAVE_STATE.PENDING_HOD ? users.hodOf(u.dept) : db.users.find((x) => x.role === 'principal');
     if (approver) notify(approver.empId, `${u.name} applied for ${type} (${days} day${days === 1 ? '' : 's'})`);
+    if (sub) notify(sub, `${u.name} asked you to handle their classes on ${from === to ? fmt.date(from) : `${fmt.date(from)} – ${fmt.date(to)}`}`, { sub: note });
     save();
     return l;
   },

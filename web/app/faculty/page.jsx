@@ -58,6 +58,7 @@ function openLeaveModal(id, me) {
         <dt>Duration</dt><dd>{daysLabel(l.days)}{l.halfDay ? ' (half day)' : ''}</dd>
         <dt>Applied on</dt><dd>{fmt.dateTime(l.appliedAt)}</dd>
         <dt>Reason</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{l.reason}</dd>
+        {l.substitute ? <><dt>Classes handled by</dt><dd>{nameOf(l.substitute)}{l.coverNote ? <span className="muted"> — {l.coverNote}</span> : null}</dd></> : null}
       </dl>
       <h3 style={{ margin: '22px 0 14px' }}>Approval timeline</h3>
       <ol className="timeline">
@@ -365,6 +366,9 @@ function Apply({ me }) {
   const [to, setTo] = useState(tomorrow);
   const [halfDay, setHalfDay] = useState(false);
   const [reason, setReason] = useState('');
+  const cover = ERP.users.coverCandidates(me.empId);
+  const [substitute, setSubstitute] = useState('');
+  const [coverNote, setCoverNote] = useState('');
   const [err, setErr] = useState(null); // { msg, field }
 
   const toVal = (!to || to < from) ? from : to;
@@ -381,7 +385,7 @@ function Apply({ me }) {
   const len = reason.length;
 
   const clearErr = () => setErr(null);
-  const reset = () => { setType(firstType); setFrom(tomorrow); setTo(tomorrow); setHalfDay(false); setReason(''); setErr(null); };
+  const reset = () => { setType(firstType); setFrom(tomorrow); setTo(tomorrow); setHalfDay(false); setReason(''); setSubstitute(''); setCoverNote(''); setErr(null); };
 
   const submit = (e) => {
     e.preventDefault();
@@ -389,12 +393,12 @@ function Apply({ me }) {
     if (!from) return setErr({ msg: 'Choose a start date', field: 'from' });
     if (!toVal) return setErr({ msg: 'Choose an end date', field: 'to' });
     try {
-      const l = ERP.leaves.apply({ empId: me.empId, type, from, to: toVal, reason, halfDay: effHalf });
+      const l = ERP.leaves.apply({ empId: me.empId, type, from, to: toVal, reason, halfDay: effHalf, substitute, coverNote });
       toast(`${l.type} leave for ${daysLabel(l.days)} submitted to ${l.status === LEAVE_STATE.PENDING_HOD ? 'HOD' : 'Principal'}`);
       goSection('leaves');
     } catch (ex) {
       const msg = ex.message || String(ex);
-      const field = /reason/i.test(msg) ? 'reason' : /balance/i.test(msg) ? 'type' : /date|range|overlap|working/i.test(msg) ? 'from' : null;
+      const field = /classes/i.test(msg) ? 'substitute' : /reason/i.test(msg) ? 'reason' : /balance/i.test(msg) ? 'type' : /date|range|overlap|working/i.test(msg) ? 'from' : null;
       setErr({ msg, field });
       toast(msg, 'bad');
     }
@@ -453,6 +457,17 @@ function Apply({ me }) {
               <small>{over ? `Exceeds your ${b.code} balance of ${a}` : (from && toVal ? `${fmt.date(from)}${from !== toVal ? ` → ${fmt.date(toVal)}` : ''}${sundays ? ` · ${sundays} Sunday${sundays > 1 ? 's' : ''} excluded` : ''}` : 'Pick your dates')}</small>
             </div>
           </div>
+          {cover.length ? (
+            <div className="grid-2">
+              <label className={`field${err?.field === 'substitute' ? ' err' : ''}`}><span>Classes handled by</span>
+                <select value={substitute} onChange={(e) => { setSubstitute(e.target.value); clearErr(); }}>
+                  <option value="">Choose a colleague</option>
+                  {cover.map((c) => <option key={c.empId} value={c.empId}>{c.name}{c.designation ? ` · ${c.designation}` : ''}</option>)}
+                </select>
+              </label>
+              <label className="field"><span>Which classes <span className="muted small">(optional)</span></span><input maxLength={200} placeholder="e.g. II MBBS Pathology, Mon 9–10" value={coverNote} onChange={(e) => setCoverNote(e.target.value)} /></label>
+            </div>
+          ) : <p className="muted small" style={{ margin: 0 }}>No other faculty in your department — you can submit without choosing someone to handle your classes.</p>}
           <label className={`field${err?.field === 'reason' ? ' err' : ''}`}><span>Reason</span><textarea rows={4} maxLength={500} placeholder="Briefly describe the reason for your leave" value={reason} onChange={(e) => { setReason(e.target.value); clearErr(); }} /></label>
           <div className={`counter ${len > 450 ? 'warn' : ''} ${len && len < 5 ? 'bad' : ''}`}>{len} / 500{len && len < 5 ? ' · at least 5 characters' : ''}</div>
           <div className="row" style={{ justifyContent: 'flex-end' }}>
@@ -476,6 +491,8 @@ function Apply({ me }) {
               <li>Half day uses 0.5 of the selected leave type.</li>
               <li>You can cancel a request while it is still pending.</li>
               <li>On Duty (OD) is for conferences, camps and official work.</li>
+              <li>Choose a colleague from your department to take your classes.</li>
+              <li>Casual Leave: 2 are added each month; unused ones carry forward until December.</li>
             </ul>
           </div>
         </div>
@@ -521,7 +538,7 @@ function MyLeaves({ me }) {
         columns={columns}
         rows={rows}
         pageSize={10}
-        search={(l) => `${l.type} ${fmt.leaveName(l.type)} ${l.reason} ${l.status} ${l.from} ${l.to}`}
+        search={(l) => `${l.type} ${fmt.leaveName(l.type)} ${l.reason} ${l.status} ${l.from} ${l.to} ${l.substitute ? nameOf(l.substitute) : ''}`}
         emptyText={filter === 'all' ? 'You have not applied for any leave yet' : `No ${filter} requests`}
       />
     </div>

@@ -231,6 +231,7 @@ export function openLeaveModal(id, { actions } = {}) {
         <div><small>{l.type} balance</small><b>{bal && bal.available != null ? `${bal.available} available (2/month)` : bal && bal.quota != null ? `${bal.remaining} of ${bal.quota} left` : 'No cap'}</b></div>
       </div>
       <div className="ld-sub">Reason</div><p className="ld-quote">{l.reason}</p>
+      {l.substitute ? <p className="muted small" style={{ margin: '6px 0 0' }}><b>Classes handled by:</b> {ERP.users.byEmp(l.substitute)?.name || l.substitute}{l.coverNote ? ` — ${l.coverNote}` : ''}</p> : null}
       <div className="ld-sub">Approval trail</div>
       <ul className="timeline">{steps.map((s, i) => <li key={i} className={s.cls}><b>{s.title}</b><small>{s.who || ''}{s.at ? ' · ' + F.dateTime(s.at) : ''}</small>{s.remark ? <p>{s.remark}</p> : null}</li>)}</ul>
     </>
@@ -370,6 +371,7 @@ export function ApprovalQueue({ me, onAct }) {
           <div><small>{l.type} balance</small><b className={after != null && after < 0 ? 'neg' : ''} title="Remaining after approving this request">{bal.quota == null ? 'No cap' : bal.available != null ? `${bal.available} available (2/month)` : `${bal.remaining} → ${after} / ${bal.quota}`}</b></div>
         </div>
         <p className="ld-quote">{l.reason}</p>
+        {l.substitute ? <p className="muted small" style={{ margin: '6px 0 0' }}><b>Classes handled by:</b> {ERP.users.byEmp(l.substitute)?.name || l.substitute}{l.coverNote ? ` — ${l.coverNote}` : ''}</p> : null}
         {!isHod && (rec ? (
           <div className="ld-note ld-note-info"><Icon name="check" size={15} /><span><b>Recommended by {recBy ? recBy.name : 'HOD'}</b> · {F.ago(rec.at)}{rec.remark ? <><br /><q>{rec.remark}</q></> : <><br /><span className="muted">No remark added.</span></>}</span></div>
         ) : (

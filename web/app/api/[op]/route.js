@@ -138,7 +138,7 @@ const FORMER = ['resigned', 'terminated']; // HR status: can no longer sign in
 // ponytail: passwords are stored in plaintext inside the blob (service-role only). Move to scrypt hashes
 // in their own table (as the old server did) once the admin screens stop displaying them.
 const noPassword = ({ password, ...u }) => u;
-const publicUser = ({ empId, name, role, designation, dept, company }) => ({ empId, name, role, designation, dept, company });
+const publicUser = ({ empId, name, role, designation, dept, company, status }) => ({ empId, name, role, designation, dept, company, ...(status ? { status } : {}) });
 // Mirrors announcements.groupsOf/visibleTo in lib/erp.js.
 const COMPANY_GROUP = { 'AIMS-DOCTORS': 'doctors', 'AIMS-COLLEGE': 'college', 'AIMS-HOSPITAL': 'hospital', 'AIMS-OTHER STAFF': 'other' };
 function visibleTo(a, u) {
