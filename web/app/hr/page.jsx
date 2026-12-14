@@ -612,106 +612,112 @@ function Regularizations({ me }) {
 }
 
 // ======================================================================
-// LEAVE AUDIT
+// LEAVE BALANCES (balances and the leave-rules audit, one section)
 // ======================================================================
 const LEVEL_TONE = { breach: 'bad', watch: 'warn', data: 'info', clean: 'ok' };
-function LeaveAudit() {
+function LeaveBalances() {
   useErp();
   const years = yearsWithLeave();
-  const [st, set] = useKept('audit', () => ({ year: years[0], tab: 'flagged', dept: '', q: '', rule: '' }));
-  const rows = H.audit(st.year);
-  const count = (lvl) => rows.filter((r) => H.levelOf(r) === lvl).length;
-  const ruleCounts = Object.keys(H.RULES).map((k) => ({ k, n: rows.filter((r) => r.findings.some((f) => f.rule === k)).length })).filter((x) => x.n);
-  const shown = rows.filter((r) => {
+  // view: 'balances' (table) or 'audit' (rule findings); year, department and search are shared by both.
+  const [st, set] = useKept('bal', () => ({ year: years[0], dept: '', q: '', view: 'balances', tab: 'flagged', rule: '' }));
+  const all = H.balances(st.year);
+  const audit = H.audit(st.year);
+  const inScope = (u) => (!st.dept || u.dept === st.dept) && matches(u, st.q);
+  const auditOf = new Map(audit.map((r) => [r.u.empId, r]));
+
+  // Audit summary (whole year, before filters), same as the old Leave Audit page.
+  const count = (lvl) => audit.filter((r) => H.levelOf(r) === lvl).length;
+  const ruleCounts = Object.keys(H.RULES).map((k) => ({ k, n: audit.filter((r) => r.findings.some((f) => f.rule === k)).length })).filter((x) => x.n);
+
+  // Balances table
+  const rows = all.filter(({ u }) => inScope(u)).sort((a, b) => a.u.name.localeCompare(b.u.name));
+  const types = ERP.LEAVE_TYPES;
+  const headers = ['Employee code', 'Name', 'Department', ...types.flatMap((t) => [`${t.code} alloc`, `${t.code} used`, `${t.code} balance`]), 'Audit'];
+  const levelText = (empId) => { const r = auditOf.get(empId); return r ? H.levelOf(r) : ''; };
+  const data = () => rows.map(({ u, types: ts }) => [u.empId, u.name, u.dept || '', ...ts.flatMap((x) => [x.alloc ?? '', x.used, x.bal ?? '']), levelText(u.empId)]);
+  const balCls = (x) => (x.bal == null ? '' : x.bal <= 0 ? 'num-bad' : x.alloc && x.bal < x.alloc * (1 - H.POLICY.watchShare) ? 'num-warn' : 'num-ok');
+  const openAudit = (empId) => { const u = auditOf.get(empId)?.u; set({ view: 'audit', tab: 'all', rule: '', q: u ? u.empId : st.q }); };
+
+  // Audit findings list
+  const shown = audit.filter((r) => {
     const lvl = H.levelOf(r);
     if (st.tab === 'flagged' ? lvl === 'clean' : st.tab !== 'all' && lvl !== st.tab) return false;
     if (st.rule && !r.findings.some((f) => f.rule === st.rule)) return false;
-    return (!st.dept || r.u.dept === st.dept) && matches(r.u, st.q);
+    return inScope(r.u);
   }).sort((a, b) => b.findings.length - a.findings.length || a.u.name.localeCompare(b.u.name));
+
   return (
     <div className="section">
-      <p className="muted" style={{ margin: 0 }}>Approved leave audited against the yearly entitlements ({ERP.LEAVE_TYPES.filter((t) => t.quota != null).map((t) => `${t.code} ${t.quota}`).join(', ')}) and the service rules in HR policy. Read-only; nothing is changed here.</p>
-      <div className="tabs" style={{ alignSelf: 'flex-start' }}>{years.map((y) => <button key={y} className={st.year === y ? 'active' : ''} onClick={() => set({ year: y, rule: '' })}>{y}</button>)}</div>
+      <p className="muted" style={{ margin: 0 }}>Approved leave counted against the yearly entitlements ({ERP.LEAVE_TYPES.filter((t) => t.quota != null).map((t) => `${t.code} ${t.quota}`).join(', ')}) and audited against the service rules in HR policy. Read-only; nothing is changed here.</p>
       <div className="cards">
-        <Stat label="Staff with leave" value={rows.length} iconName="users" tone="accent" sub={`Approved leave in ${st.year}`} />
+        <Stat label="Staff with leave" value={audit.length} iconName="users" tone="accent" sub={`Approved leave in ${st.year}`} />
         <Stat label="Clean" value={count('clean')} iconName="check" tone="ok" />
         <Stat label="Breaches" value={count('breach')} iconName="alert" tone={count('breach') ? 'bad' : 'ok'} />
         <Stat label="Watch" value={count('watch')} iconName="eye" tone={count('watch') ? 'warn' : 'ok'} />
         <Stat label="Data issues" value={count('data')} iconName="file" tone={count('data') ? 'info' : 'ok'} />
       </div>
-      {ruleCounts.length ? (
-        <div className="card">
-          <div className="card-head"><div><h3>Findings by rule</h3><p>Click a rule to show only those employees.</p></div></div>
-          <div className="row" style={{ gap: 8 }}>
-            {ruleCounts.map(({ k, n }) => <button key={k} className={`chip-btn ${st.rule === k ? 'active' : ''}`} onClick={() => set({ rule: st.rule === k ? '' : k, tab: 'all' })}>{H.RULES[k].label} <b>{n}</b></button>)}
-          </div>
-        </div>
-      ) : null}
       <div className="card">
+        <div className="card-head">
+          <div className="tabs">{[['balances', 'Balances'], ['audit', 'Audit findings']].map(([id, l]) => <button key={id} className={st.view === id ? 'active' : ''} onClick={() => set({ view: id })}>{l}</button>)}</div>
+          {st.view === 'balances' ? (
+            <div className="row">
+              <button className="btn btn-ghost btn-sm" onClick={() => downloadCsv(`leave_balances_${st.year}.csv`, headers, data())}><Icon name="download" size={15} /> Export CSV</button>
+              <button className="btn btn-ghost btn-sm" onClick={() => downloadXlsx(`leave_balances_${st.year}.xlsx`, headers, data(), 'Leave balances')}><Icon name="excel" size={15} /> Export Excel</button>
+            </div>
+          ) : null}
+        </div>
         <div className="hr-filters" style={{ marginBottom: 12 }}>
-          <div className="tabs">{[['flagged', 'Flagged'], ['breach', 'Breach'], ['watch', 'Watch'], ['data', 'Data'], ['all', 'All']].map(([id, l]) => <button key={id} className={st.tab === id ? 'active' : ''} onClick={() => set({ tab: id })}>{l}</button>)}</div>
-          <DeptSelect value={st.dept} onChange={(dept) => set({ dept })} list={rows.map((r) => r.u)} />
-          <SearchBox value={st.q} onChange={(q) => set({ q })} />
-          <span className="muted small">{shown.length} shown</span>
+          <label className="field"><span>Year</span><select value={st.year} onChange={(e) => set({ year: e.target.value, rule: '' })}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
+          <DeptSelect value={st.dept} onChange={(dept) => set({ dept })} list={all.map((r) => r.u)} />
+          <SearchBox value={st.q} onChange={(q) => set({ q })} placeholder="Search name or code…" />
+          <span className="muted small">{st.view === 'balances' ? `${rows.length} employees` : `${shown.length} shown`}</span>
         </div>
-        {!rows.length ? <Empty msg={`No approved leave on record for ${st.year}`} iconName="scale" /> : shown.length ? shown.map((r) => (
-          <div className="audit-emp" key={r.u.empId}>
-            <h4>{ERP.users.byEmp(r.u.empId) ? <button type="button" className="link-reset" onClick={() => openEmployee(r.u.empId)}>{r.u.name}</button> : r.u.name}<small>{r.u.empId} · {deptCode(r.u)}{r.u.designation ? ` · ${r.u.designation}` : ''}{r.u.joinDate ? ` · joined ${F.date(r.u.joinDate)}` : ''}</small></h4>
-            {Object.keys(r.used).length ? <div className="muted small">{Object.entries(r.used).map(([k, n]) => `${F.leaveName(k)}: ${n}`).join(' · ')}</div> : null}
-            {r.findings.length ? r.findings.map((f, i) => <div className="finding" key={i}><span className={`badge badge-${LEVEL_TONE[f.level]}`}>{f.level}</span><span>{f.text}</span></div>) : <div className="finding"><span className="badge badge-ok">clean</span><span>No rule findings.</span></div>}
-          </div>
-        )) : <Empty msg="Nothing matches these filters" iconName="check" />}
-      </div>
-    </div>
-  );
-}
 
-// ======================================================================
-// LEAVE BALANCES
-// ======================================================================
-function LeaveBalances() {
-  useErp();
-  const years = yearsWithLeave();
-  const [st, set] = useKept('bal', () => ({ year: years[0], dept: '', q: '' }));
-  const all = H.balances(st.year);
-  const rows = all.filter(({ u }) => (!st.dept || u.dept === st.dept) && matches(u, st.q)).sort((a, b) => a.u.name.localeCompare(b.u.name));
-  const types = ERP.LEAVE_TYPES;
-  const headers = ['Employee code', 'Name', 'Department', ...types.flatMap((t) => [`${t.code} alloc`, `${t.code} used`, `${t.code} balance`])];
-  const data = () => rows.map(({ u, types: ts }) => [u.empId, u.name, u.dept || '', ...ts.flatMap((x) => [x.alloc ?? '', x.used, x.bal ?? ''])]);
-  const balCls = (x) => (x.bal == null ? '' : x.bal <= 0 ? 'num-bad' : x.alloc && x.bal < x.alloc * (1 - H.POLICY.watchShare) ? 'num-warn' : 'num-ok');
-  return (
-    <div className="card">
-      <div className="card-head">
-        <div><h3>Leave balances · {st.year}</h3><p>{rows.length} employees · approved leave counted against the yearly entitlement</p></div>
-        <div className="row">
-          <button className="btn btn-ghost btn-sm" onClick={() => downloadCsv(`leave_balances_${st.year}.csv`, headers, data())}><Icon name="download" size={15} /> Export CSV</button>
-          <button className="btn btn-ghost btn-sm" onClick={() => downloadXlsx(`leave_balances_${st.year}.xlsx`, headers, data(), 'Leave balances')}><Icon name="excel" size={15} /> Export Excel</button>
-        </div>
-      </div>
-      <div className="hr-filters" style={{ marginBottom: 12 }}>
-        <label className="field"><span>Year</span><select value={st.year} onChange={(e) => set({ year: e.target.value })}>{years.map((y) => <option key={y} value={y}>{y}</option>)}</select></label>
-        <DeptSelect value={st.dept} onChange={(dept) => set({ dept })} list={all.map((r) => r.u)} />
-        <SearchBox value={st.q} onChange={(q) => set({ q })} placeholder="Search name or code…" />
-      </div>
-      <div className="table-scroll" style={{ maxHeight: '70vh' }}>
-        <table className="grid-table">
-          <thead>
-            <tr><th rowSpan={2}>Employee</th><th rowSpan={2}>Dept</th>{types.map((t) => <th key={t.code} colSpan={3} className="grp">{t.name}</th>)}</tr>
-            <tr>{types.map((t) => ['Alloc', 'Used', 'Bal'].map((h, i) => <th key={t.code + h} className={i === 0 ? 'grp' : ''}><small>{h}</small></th>))}</tr>
-          </thead>
-          <tbody>
-            {rows.length ? rows.map(({ u, types: ts }) => (
-              <tr key={u.empId}>
-                <td><Person u={u} /></td><td>{deptCode(u)}</td>
-                {ts.map((x) => [
-                  <td key={x.code + 'a'} className="grp">{x.alloc ?? '—'}</td>,
-                  <td key={x.code + 'u'}>{x.used ? <span className="t-warn">{x.used}</span> : '—'}</td>,
-                  <td key={x.code + 'b'}>{x.bal == null ? '—' : <span className={balCls(x)}>{x.bal}</span>}</td>,
-                ])}
-              </tr>
-            )) : <tr><td colSpan={2 + types.length * 3}><Empty msg="No employees match" /></td></tr>}
-          </tbody>
-        </table>
+        {st.view === 'balances' ? (
+          <div className="table-scroll" style={{ maxHeight: '70vh' }}>
+            <table className="grid-table">
+              <thead>
+                <tr><th rowSpan={2}>Employee</th><th rowSpan={2}>Dept</th>{types.map((t) => <th key={t.code} colSpan={3} className="grp">{t.name}</th>)}<th rowSpan={2} className="grp">Audit</th></tr>
+                <tr>{types.map((t) => ['Alloc', 'Used', 'Bal'].map((h, i) => <th key={t.code + h} className={i === 0 ? 'grp' : ''}><small>{h}</small></th>))}</tr>
+              </thead>
+              <tbody>
+                {rows.length ? rows.map(({ u, types: ts }) => {
+                  const lvl = levelText(u.empId);
+                  return (
+                    <tr key={u.empId}>
+                      <td><Person u={u} /></td><td>{deptCode(u)}</td>
+                      {ts.map((x) => [
+                        <td key={x.code + 'a'} className="grp">{x.alloc ?? '—'}</td>,
+                        <td key={x.code + 'u'}>{x.used ? <span className="t-warn">{x.used}</span> : '—'}</td>,
+                        <td key={x.code + 'b'}>{x.bal == null ? '—' : <span className={balCls(x)}>{x.bal}</span>}</td>,
+                      ])}
+                      <td className="grp">{lvl ? <button type="button" className="link-reset" title="Show audit findings" onClick={() => openAudit(u.empId)}><span className={`badge badge-${LEVEL_TONE[lvl]}`}>{lvl}</span></button> : '—'}</td>
+                    </tr>
+                  );
+                }) : <tr><td colSpan={3 + types.length * 3}><Empty msg="No employees match" /></td></tr>}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <div className="hr-filters" style={{ marginBottom: 12 }}>
+              <div className="tabs">{[['flagged', 'Flagged'], ['breach', 'Breach'], ['watch', 'Watch'], ['data', 'Data'], ['all', 'All']].map(([id, l]) => <button key={id} className={st.tab === id ? 'active' : ''} onClick={() => set({ tab: id })}>{l}</button>)}</div>
+            </div>
+            {ruleCounts.length ? (
+              <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+                <span className="muted small">Findings by rule:</span>
+                {ruleCounts.map(({ k, n }) => <button key={k} className={`chip-btn ${st.rule === k ? 'active' : ''}`} onClick={() => set({ rule: st.rule === k ? '' : k, tab: 'all' })}>{H.RULES[k].label} <b>{n}</b></button>)}
+              </div>
+            ) : null}
+            {!audit.length ? <Empty msg={`No approved leave on record for ${st.year}`} iconName="scale" /> : shown.length ? shown.map((r) => (
+              <div className="audit-emp" key={r.u.empId}>
+                <h4>{ERP.users.byEmp(r.u.empId) ? <button type="button" className="link-reset" onClick={() => openEmployee(r.u.empId)}>{r.u.name}</button> : r.u.name}<small>{r.u.empId} · {deptCode(r.u)}{r.u.designation ? ` · ${r.u.designation}` : ''}{r.u.joinDate ? ` · joined ${F.date(r.u.joinDate)}` : ''}</small></h4>
+                {Object.keys(r.used).length ? <div className="muted small">{Object.entries(r.used).map(([k, n]) => `${F.leaveName(k)}: ${n}`).join(' · ')}</div> : null}
+                {r.findings.length ? r.findings.map((f, i) => <div className="finding" key={i}><span className={`badge badge-${LEVEL_TONE[f.level]}`}>{f.level}</span><span>{f.text}</span></div>) : <div className="finding"><span className="badge badge-ok">clean</span><span>No rule findings.</span></div>}
+              </div>
+            )) : <Empty msg="Nothing matches these filters" iconName="check" />}
+          </>
+        )}
       </div>
     </div>
   );
@@ -773,7 +779,6 @@ export default function HrPage() {
     { id: 'documents', label: 'Documents', icon: 'file', render: () => <Documents /> },
     { id: 'attendance', label: 'Attendance', title: 'Daily Attendance', icon: 'calendar', render: () => <Attendance /> },
     { id: 'regularizations', label: 'Regularizations', title: 'Attendance Regularizations', icon: 'clipboard', badge: () => ERP.regularizations.pending().length, render: (u) => <Regularizations me={u} /> },
-    { id: 'leave-audit', label: 'Leave Audit', title: 'Leave Rules Audit', icon: 'scale', render: () => <LeaveAudit /> },
     { id: 'leave-balances', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
     { id: 'leave-report', label: 'Monthly Leave Report', icon: 'report', render: () => <MonthlyLeaveReport /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
