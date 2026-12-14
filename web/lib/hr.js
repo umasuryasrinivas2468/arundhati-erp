@@ -120,15 +120,26 @@ export function balances(year) {
   }));
 }
 
-export function monthlyLeave(month) {
-  const { from, to } = monthRange(month);
-  const by = new Map();
-  approvedIn(from, to).forEach((l) => {
-    const d = leaveDaysIn(l, from, to); if (!d) return;
-    const row = by.get(l.empId) || by.set(l.empId, { empId: l.empId, days: {}, total: 0 }).get(l.empId);
-    row.days[l.type] = (row.days[l.type] || 0) + d; row.total += d;
-  });
-  return [...by.values()].map((r) => ({ ...r, u: ERP.users.byEmp(r.empId) || { empId: r.empId, name: r.empId, dept: null } }));
+// One approved leave with who took it and the final (Principal's) approval from its history.
+function approvedRow(l) {
+  const fin = [...(l.history || [])].reverse().find((h) => h.action === 'Approved');
+  return {
+    l, empId: l.empId,
+    u: ERP.users.byEmp(l.empId) || { empId: l.empId, name: l.empId, dept: null },
+    approvedAt: fin?.at || null,
+    approvedBy: fin ? (ERP.users.byEmp(fin.by)?.name || fin.by) : null,
+    recommendedBy: (() => { const r = (l.history || []).find((h) => h.action === 'Recommended'); return r ? (ERP.users.byEmp(r.by)?.name || r.by) : null; })(),
+    cover: l.substitute ? (ERP.users.byEmp(l.substitute)?.name || l.substitute) : null,
+  };
+}
+
+// Daily leave report: everyone on approved leave on `date`.
+export const dailyLeave = (date) => approvedIn(date, date).map(approvedRow);
+
+// Approved leaves (final approval done), newest approval first; with `month` (YYYY-MM) only leaves touching that month.
+export function approvedLeaves(month = '') {
+  const list = month ? approvedIn(monthRange(month).from, monthRange(month).to) : approvedIn('0000-01-01', '9999-12-31');
+  return list.map(approvedRow).sort((a, b) => String(b.approvedAt || b.l.appliedAt || '').localeCompare(String(a.approvedAt || a.l.appliedAt || '')));
 }
 
 // ---------- leave rules audit ----------
