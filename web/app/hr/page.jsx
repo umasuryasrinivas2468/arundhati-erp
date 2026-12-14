@@ -724,6 +724,48 @@ function LeaveBalances() {
 }
 
 // ======================================================================
+// MONTHLY LEAVE REPORT
+// ======================================================================
+function MonthlyLeaveReport() {
+  useErp();
+  const [st, set] = useKept('lrep', () => ({ month: U.today().slice(0, 7), dept: '', q: '' }));
+  const all = H.monthlyLeave(st.month);
+  const rows = all.filter((r) => (!st.dept || r.u.dept === st.dept) && matches(r.u, st.q)).sort((a, b) => (a.u.dept || '').localeCompare(b.u.dept || '') || a.u.name.localeCompare(b.u.name));
+  const types = ERP.LEAVE_TYPES;
+  const sum = (code) => rows.reduce((s, r) => s + (r.days[code] || 0), 0);
+  const exportXl = () => downloadXlsx(`leave_report_${st.month}.xlsx`, ['Employee code', 'Name', 'Designation', 'Department', ...types.map((t) => t.code), 'Total'],
+    rows.map((r) => [r.u.empId, r.u.name, r.u.designation || '', r.u.dept || '', ...types.map((t) => r.days[t.code] || 0), r.total]), 'Leave report');
+  return (
+    <div className="section">
+      <p className="muted" style={{ margin: 0 }}>Approved leave in days per leave type for {H.monthLabel(st.month)}. Half days count 0.5; a leave crossing the month edge counts only its working days inside the month.</p>
+      <div className="card">
+        <div className="hr-filters">
+          <label className="field"><span>Month</span><input type="month" value={st.month} onChange={(e) => e.target.value && set({ month: e.target.value })} /></label>
+          <DeptSelect value={st.dept} onChange={(dept) => set({ dept })} list={all.map((r) => r.u)} />
+          <SearchBox value={st.q} onChange={(q) => set({ q })} />
+          <span className="muted small">{rows.length} staff</span>
+          <button className="btn btn-primary" style={{ marginLeft: 'auto' }} disabled={!rows.length} onClick={exportXl}><Icon name="download" size={16} /> Download Excel</button>
+        </div>
+      </div>
+      <div className="cards">{types.map((t) => <Stat key={t.code} label={`${t.code} days`} value={sum(t.code)} iconName="leave" tone="info" sub={t.name} />)}</div>
+      <div className="card">
+        <DataTable
+          rows={rows.map((r) => ({ ...r, __key: r.empId }))}
+          pageSize={20}
+          emptyText={`No approved leave in ${H.monthLabel(st.month)}`}
+          columns={[
+            { key: 'name', label: 'Staff', sort: (r) => r.u.name, render: (r) => (ERP.users.byEmp(r.empId) ? <Person u={r.u} sub={`${r.u.empId}${r.u.designation ? ` · ${r.u.designation}` : ''}`} /> : <span className="mono">{r.empId}</span>) },
+            { key: 'dept', label: 'Department', sort: (r) => r.u.dept || '', render: (r) => deptCode(r.u) },
+            ...types.map((t) => ({ key: t.code, label: t.code, align: 'right', sort: (r) => r.days[t.code] || 0, render: (r) => r.days[t.code] || 0 })),
+            { key: 'total', label: 'Total', align: 'right', render: (r) => <b>{r.total}</b> },
+          ]}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ======================================================================
 // DAILY LEAVE REPORT
 // ======================================================================
 const dates = (l) => (l.from === l.to ? F.date(l.from) : `${F.date(l.from)} – ${F.date(l.to)}`);
@@ -842,7 +884,8 @@ export default function HrPage() {
     { id: 'regularizations', label: 'Regularizations', title: 'Attendance Regularizations', icon: 'clipboard', badge: () => ERP.regularizations.pending().length, render: (u) => <Regularizations me={u} /> },
     { id: 'leave-balances', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
     { id: 'approved-leaves', label: 'Approved Leaves', title: 'Approved Leaves (for pay calculation)', icon: 'check', render: () => <ApprovedLeaves /> },
-    { id: 'leave-report', label: 'Daily Leave Report', icon: 'report', render: () => <DailyLeaveReport /> },
+    { id: 'leave-report', label: 'Monthly Leave Report', icon: 'report', render: () => <MonthlyLeaveReport /> },
+    { id: 'daily-leave-report', label: 'Daily Leave Report', icon: 'calendar', render: () => <DailyLeaveReport /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;

@@ -120,6 +120,17 @@ export function balances(year) {
   }));
 }
 
+export function monthlyLeave(month) {
+  const { from, to } = monthRange(month);
+  const by = new Map();
+  approvedIn(from, to).forEach((l) => {
+    const d = leaveDaysIn(l, from, to); if (!d) return;
+    const row = by.get(l.empId) || by.set(l.empId, { empId: l.empId, days: {}, total: 0 }).get(l.empId);
+    row.days[l.type] = (row.days[l.type] || 0) + d; row.total += d;
+  });
+  return [...by.values()].map((r) => ({ ...r, u: ERP.users.byEmp(r.empId) || { empId: r.empId, name: r.empId, dept: null } }));
+}
+
 // One approved leave with who took it and the final (Principal's) approval from its history.
 function approvedRow(l) {
   const fin = [...(l.history || [])].reverse().find((h) => h.action === 'Approved');
