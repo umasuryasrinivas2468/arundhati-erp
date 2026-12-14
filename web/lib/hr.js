@@ -144,9 +144,6 @@ function approvedRow(l) {
   };
 }
 
-// Daily leave report: everyone on approved leave on `date`.
-export const dailyLeave = (date) => approvedIn(date, date).map(approvedRow);
-
 // Approved leaves (final approval done), newest approval first; with `month` (YYYY-MM) only leaves touching that month.
 export function approvedLeaves(month = '') {
   const list = month ? approvedIn(monthRange(month).from, monthRange(month).to) : approvedIn('0000-01-01', '9999-12-31');

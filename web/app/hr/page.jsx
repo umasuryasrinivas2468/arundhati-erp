@@ -731,30 +731,31 @@ function MonthlyLeaveReport() {
   const [st, set] = useKept('lrep', () => ({ month: U.today().slice(0, 7), dept: '', q: '' }));
   const all = H.monthlyLeave(st.month);
   const rows = all.filter((r) => (!st.dept || r.u.dept === st.dept) && matches(r.u, st.q)).sort((a, b) => (a.u.dept || '').localeCompare(b.u.dept || '') || a.u.name.localeCompare(b.u.name));
-  const types = ERP.LEAVE_TYPES;
   const sum = (code) => rows.reduce((s, r) => s + (r.days[code] || 0), 0);
+  // Only the leave types someone actually took this month get a card and a column.
+  const types = ERP.LEAVE_TYPES.filter((t) => sum(t.code) > 0);
   const exportXl = () => downloadXlsx(`leave_report_${st.month}.xlsx`, ['Employee code', 'Name', 'Designation', 'Department', ...types.map((t) => t.code), 'Total'],
     rows.map((r) => [r.u.empId, r.u.name, r.u.designation || '', r.u.dept || '', ...types.map((t) => r.days[t.code] || 0), r.total]), 'Leave report');
   return (
     <div className="section">
-      <p className="muted" style={{ margin: 0 }}>Approved leave in days per leave type for {H.monthLabel(st.month)}. Half days count 0.5; a leave crossing the month edge counts only its working days inside the month.</p>
+      <p className="muted" style={{ margin: 0 }}>Faculty leave approved by the Principal, in days per leave type for {H.monthLabel(st.month)}. Half days count 0.5; a leave crossing the month edge counts only its working days inside the month.</p>
       <div className="card">
         <div className="hr-filters">
           <label className="field"><span>Month</span><input type="month" value={st.month} onChange={(e) => e.target.value && set({ month: e.target.value })} /></label>
           <DeptSelect value={st.dept} onChange={(dept) => set({ dept })} list={all.map((r) => r.u)} />
           <SearchBox value={st.q} onChange={(q) => set({ q })} />
-          <span className="muted small">{rows.length} staff</span>
+          <span className="muted small">{rows.length} faculty</span>
           <button className="btn btn-primary" style={{ marginLeft: 'auto' }} disabled={!rows.length} onClick={exportXl}><Icon name="download" size={16} /> Download Excel</button>
         </div>
       </div>
-      <div className="cards">{types.map((t) => <Stat key={t.code} label={`${t.code} days`} value={sum(t.code)} iconName="leave" tone="info" sub={t.name} />)}</div>
+      {types.length ? <div className="cards">{types.map((t) => <Stat key={t.code} label={`${t.code} days`} value={sum(t.code)} iconName="leave" tone="info" />)}</div> : null}
       <div className="card">
         <DataTable
           rows={rows.map((r) => ({ ...r, __key: r.empId }))}
           pageSize={20}
           emptyText={`No approved leave in ${H.monthLabel(st.month)}`}
           columns={[
-            { key: 'name', label: 'Staff', sort: (r) => r.u.name, render: (r) => (ERP.users.byEmp(r.empId) ? <Person u={r.u} sub={`${r.u.empId}${r.u.designation ? ` · ${r.u.designation}` : ''}`} /> : <span className="mono">{r.empId}</span>) },
+            { key: 'name', label: 'Faculty', sort: (r) => r.u.name, render: (r) => (ERP.users.byEmp(r.empId) ? <Person u={r.u} sub={`${r.u.empId}${r.u.designation ? ` · ${r.u.designation}` : ''}`} /> : <span className="mono">{r.empId}</span>) },
             { key: 'dept', label: 'Department', sort: (r) => r.u.dept || '', render: (r) => deptCode(r.u) },
             ...types.map((t) => ({ key: t.code, label: t.code, align: 'right', sort: (r) => r.days[t.code] || 0, render: (r) => r.days[t.code] || 0 })),
             { key: 'total', label: 'Total', align: 'right', render: (r) => <b>{r.total}</b> },
@@ -765,63 +766,9 @@ function MonthlyLeaveReport() {
   );
 }
 
-// ======================================================================
-// DAILY LEAVE REPORT
-// ======================================================================
+// ---------- shared by Approved Leaves ----------
 const dates = (l) => (l.from === l.to ? F.date(l.from) : `${F.date(l.from)} – ${F.date(l.to)}`);
 const approvedText = (r) => (r.approvedAt ? `${F.date(r.approvedAt)}${r.approvedBy ? ` · ${r.approvedBy}` : ''}` : '—');
-const shiftDay = (iso, n) => { const d = U.parseISO(iso); d.setDate(d.getDate() + n); return U.iso(d); };
-
-function DailyLeaveReport() {
-  useErp();
-  const [st, set] = useKept('dlrep', () => ({ day: U.today(), dept: '', q: '' }));
-  const all = H.dailyLeave(st.day);
-  const rows = all.filter((r) => (!st.dept || r.u.dept === st.dept) && matches(r.u, st.q))
-    .sort((a, b) => (a.u.dept || '').localeCompare(b.u.dept || '') || a.u.name.localeCompare(b.u.name));
-  const types = ERP.LEAVE_TYPES;
-  const sunday = U.parseISO(st.day).getDay() === 0;
-  const exportXl = () => downloadXlsx(`leave_report_${st.day}.xlsx`,
-    ['Employee code', 'Name', 'Designation', 'Department', 'Leave type', 'From', 'To', 'Days', 'Half day', 'Reason', 'Classes handled by', 'Applied on', 'Approved on', 'Approved by'],
-    rows.map((r) => [r.u.empId, r.u.name, r.u.designation || '', r.u.dept || '', r.l.type, r.l.from, r.l.to, r.l.days, r.l.halfDay ? 'Yes' : 'No', r.l.reason || '', r.cover || '', r.l.appliedAt ? r.l.appliedAt.slice(0, 10) : '', r.approvedAt ? r.approvedAt.slice(0, 10) : '', r.approvedBy || '']), 'Leave report');
-  return (
-    <div className="section">
-      <p className="muted" style={{ margin: 0 }}>Staff on approved leave on {F.date(st.day)}{sunday ? ' (a Sunday — not counted as a leave day)' : ''}. Only leave the Principal has finally approved is shown.</p>
-      <div className="card">
-        <div className="hr-filters">
-          <button className="btn btn-ghost btn-sm" title="Previous day" onClick={() => set({ day: shiftDay(st.day, -1) })}>‹</button>
-          <label className="field"><span>Day</span><input type="date" value={st.day} onChange={(e) => e.target.value && set({ day: e.target.value })} /></label>
-          <button className="btn btn-ghost btn-sm" title="Next day" onClick={() => set({ day: shiftDay(st.day, 1) })}>›</button>
-          {st.day !== U.today() ? <button className="btn btn-ghost btn-sm" onClick={() => set({ day: U.today() })}>Today</button> : null}
-          <DeptSelect value={st.dept} onChange={(dept) => set({ dept })} list={all.map((r) => r.u)} />
-          <SearchBox value={st.q} onChange={(q) => set({ q })} />
-          <span className="muted small">{rows.length} on leave</span>
-          <button className="btn btn-primary" style={{ marginLeft: 'auto' }} disabled={!rows.length} onClick={exportXl}><Icon name="download" size={16} /> Download Excel</button>
-        </div>
-      </div>
-      <div className="cards">
-        <Stat label="On leave" value={rows.length} iconName="users" tone="accent" sub={F.date(st.day)} />
-        {types.map((t) => <Stat key={t.code} label={t.code} value={rows.filter((r) => r.l.type === t.code).length} iconName="leave" tone="info" sub={t.name} />)}
-      </div>
-      <div className="card">
-        <DataTable
-          rows={rows.map((r) => ({ ...r, __key: r.l.id }))}
-          pageSize={20}
-          emptyText={`Nobody is on approved leave on ${F.date(st.day)}`}
-          columns={[
-            { key: 'name', label: 'Staff', sort: (r) => r.u.name, render: (r) => (ERP.users.byEmp(r.empId) ? <Person u={r.u} sub={`${r.u.empId}${r.u.designation ? ` · ${r.u.designation}` : ''}`} /> : <span className="mono">{r.empId}</span>) },
-            { key: 'dept', label: 'Dept', sort: (r) => r.u.dept || '', render: (r) => deptCode(r.u) },
-            { key: 'type', label: 'Type', sort: (r) => r.l.type, render: (r) => <span title={F.leaveName(r.l.type)}>{r.l.type}{r.l.halfDay ? ' · ½' : ''}</span> },
-            { key: 'dates', label: 'Leave dates', sort: (r) => r.l.from, render: (r) => dates(r.l) },
-            { key: 'days', label: 'Days', align: 'right', sort: (r) => r.l.days, render: (r) => r.l.days },
-            { key: 'reason', label: 'Reason', noSort: true, render: (r) => <span className="clamp-2">{r.l.reason || '—'}</span> },
-            { key: 'cover', label: 'Classes handled by', sort: (r) => r.cover || '', render: (r) => r.cover ? <span>{r.cover}{r.l.coverNote ? <span className="muted small"> — {r.l.coverNote}</span> : null}</span> : '—' },
-            { key: 'approved', label: 'Approved', sort: (r) => r.approvedAt || '', render: (r) => approvedText(r) },
-          ]}
-        />
-      </div>
-    </div>
-  );
-}
 
 // ======================================================================
 // APPROVED LEAVES (final Principal approval, for pay calculation)
@@ -885,7 +832,6 @@ export default function HrPage() {
     { id: 'leave-balances', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
     { id: 'approved-leaves', label: 'Approved Leaves', title: 'Approved Leaves (for pay calculation)', icon: 'check', render: () => <ApprovedLeaves /> },
     { id: 'leave-report', label: 'Monthly Leave Report', icon: 'report', render: () => <MonthlyLeaveReport /> },
-    { id: 'daily-leave-report', label: 'Daily Leave Report', icon: 'calendar', render: () => <DailyLeaveReport /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
