@@ -124,6 +124,13 @@ try {
   await put(hod, { leaves: { put: [{ ...r.j.db.leaves[0], status: 'Pending Principal', history: [{ by: 'H1' }] }, { id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Rejected' }] } }, r.j.ver);
   await fresh(); assert.equal(find('leaves', 'L1').status, 'Pending Principal'); assert.equal(find('leaves', 'L2').status, 'Pending HOD');
 
+  step = 'CL at most 2 a month';
+  r = await call('/db', { sid: fac });
+  const cl = (id, from) => ({ id, empId: 'F1', type: 'CL', from, to: from, days: 1, status: 'Pending HOD', substitute: 'H1', history: [] });
+  await put(fac, { leaves: { put: [cl('L4', '2026-12-05'), cl('L5', '2026-12-08'), cl('L6', '2027-01-04')] } }, r.j.ver);
+  await fresh(); // L1 already uses one December CL: L4 is the second, L5 a third is refused, January starts again
+  assert.ok(S.leaves.some((l) => l.id === 'L4')); assert.equal(S.leaves.some((l) => l.id === 'L5'), false); assert.ok(S.leaves.some((l) => l.id === 'L6'));
+
   step = 'student';
   const stu = await login('s1', 's1pw'); r = await call('/db', { sid: stu });
   assert.ok(noPw(r.j.db)); assert.equal(r.j.db.users.filter((u) => u.role === 'student').length, 1);

@@ -13,7 +13,7 @@
 import { ERP_SEED } from './seed/employees';
 import { seedStudentUsers, seedImportedStaff, ROSTER_IMPORTS } from './students';
 import { ERP_ATTENDANCE_SEED } from './seed/attendance-seed';
-import { clAccruedBy, clAvailable, clCheckDate, CL_PER_MONTH } from './leaveRules';
+import { clMonthLeft, CL_PER_MONTH } from './leaveRules';
 
 const KEY = 'arundhati-erp-db-v1';
 const SESSION = 'arundhati-erp-session';
@@ -424,10 +424,7 @@ const leaves = {
     return LEAVE_TYPES.map((t) => {
       const used = db.leaves.filter((l) => l.empId === empId && l.type === t.code && l.status === LEAVE_STATE.APPROVED && l.from.startsWith(year)).reduce((s, l) => s + l.days, 0);
       const pending = db.leaves.filter((l) => l.empId === empId && l.type === t.code && [LEAVE_STATE.PENDING_HOD, LEAVE_STATE.PENDING_PRINCIPAL].includes(l.status) && l.from.startsWith(year)).reduce((s, l) => s + l.days, 0);
-      const b = { ...t, used, pending, remaining: t.quota == null ? null : t.quota - used };
-      // CL is added 2 a month: what can be used now is what has been added so far, less used and pending.
-      if (t.code === 'CL') { b.accrued = clAccruedBy(today()); b.available = clAvailable(db.leaves, empId, today()); }
-      return b;
+      return { ...t, used, pending, remaining: t.quota == null ? null : t.quota - used };
     });
   },
   apply({ empId, type, from, to, reason, halfDay = false, substitute = '', coverNote = '' }) {
@@ -439,10 +436,12 @@ const leaves = {
     const overlap = db.leaves.find((l) => l.empId === empId && ![LEAVE_STATE.REJECTED, LEAVE_STATE.CANCELLED].includes(l.status) && l.from <= to && l.to >= from);
     if (overlap) throw new Error(`Overlaps with an existing leave (${fmt.date(overlap.from)} – ${fmt.date(overlap.to)})`);
     const bal = leaves.balance(empId).find((b) => b.code === type);
+    if (bal.quota != null && bal.remaining - bal.pending < days) throw new Error(`Insufficient ${bal.name} balance (${bal.remaining - bal.pending} available)`);
+    // CL: no more than 2 in a calendar month (a leave counts in the month it starts).
     if (type === 'CL') {
-      const by = clCheckDate(from, to), n = clAvailable(db.leaves, empId, by);
-      if (days > n) throw new Error(`Not enough CL balance: ${Math.max(0, n)} available by ${fmt.date(by)} (${CL_PER_MONTH} are added each month)`);
-    } else if (bal.quota != null && bal.remaining - bal.pending < days) throw new Error(`Insufficient ${bal.name} balance (${bal.remaining - bal.pending} available)`);
+      const left = clMonthLeft(db.leaves, empId, from);
+      if (days > left) throw new Error(`Casual Leave is limited to ${CL_PER_MONTH} a month: ${left} left for ${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`);
+    }
     const status = u.role === 'faculty' && users.hodOf(u.dept) ? LEAVE_STATE.PENDING_HOD : LEAVE_STATE.PENDING_PRINCIPAL;
     // Faculty name a colleague to take their classes (HOD, Dean and Principal apply without one).
     const cover = u.role === 'faculty' ? users.coverCandidates(empId) : [];

@@ -20,6 +20,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/students';
+import { clMonthLeft } from '@/lib/leaveRules';
 import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
@@ -209,7 +210,8 @@ const cleanReg = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), date: str
 // non-blank one. Everyone else: their own leave applications/cancellations, a HOD's recommend/reject
 // on their department's pending leaves, read-marks on their own notifications, and new notifications
 // (the leave flows create them for approvers). Anything else in the change-set is ignored.
-function apply(stored, changes, me) {
+// ownLeaves: the applicant's other leaves, for the CL monthly cap (loadForWrite only fetches the rows being written).
+function apply(stored, changes, me, ownLeaves = []) {
   const db = { ...stored };
   const leader = LEADERS.includes(me.role);
   const hr = me.role === 'hr';
@@ -255,7 +257,9 @@ function apply(stored, changes, me) {
           // Class cover (lib/erp.js leaves.apply): a faculty member names a current faculty/HOD colleague of their department.
           const cover = me.role === 'faculty' ? stored.users.filter((u) => u.empId !== me.empId && me.dept && u.dept === me.dept && ['faculty', 'hod'].includes(u.role) && !FORMER.includes(u.status)) : [];
           const sub = cover.some((u) => u.empId === x.substitute) ? x.substitute : '';
-          if (x.empId === me.empId && PENDING.includes(x.status) && (sub || !cover.length)) map.set(k, { ...x, substitute: sub, coverNote: str(x.coverNote), history: [] });
+          // CL: no more than 2 in a calendar month (lib/leaveRules.js), counting requests already accepted in this change-set.
+          const clOk = x.type !== 'CL' || Number(x.days) <= clMonthLeft([...ownLeaves.filter((l) => !map.has(l.id)), ...map.values()], me.empId, x.from);
+          if (x.empId === me.empId && PENDING.includes(x.status) && (sub || !cover.length) && clOk) map.set(k, { ...x, substitute: sub, coverNote: str(x.coverNote), history: [] });
         }
         else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') map.set(k, { ...s, status: x.status, history: x.history });
         else if (me.role === 'hod' && s.empId !== me.empId && deptOf.get(s.empId) === me.dept &&
@@ -382,10 +386,12 @@ async function handle(req, op) {
         a.pdf = { name: String(a.pdf.name || 'attachment.pdf'), size, url: `/api/pdf?id=${encodeURIComponent(a.id)}` };
       }
     }
+    const newCl = (Array.isArray(changes.leaves?.put) ? changes.leaves.put : []).some((x) => x?.type === 'CL' && x.empId === actor.empId);
+    const ownLeaves = newCl && !LEADERS.includes(actor.role) ? (await loadView(actor)).db.leaves.filter((l) => l.empId === actor.empId) : [];
     for (let i = 0; i < 5; i++) {
       const me = actorIn(cur.db);
       if (!me) return signedOut();
-      const ver = await save(apply(cur.db, changes, me), cur.ver, cur.db);
+      const ver = await save(apply(cur.db, changes, me, ownLeaves), cur.ver, cur.db);
       if (ver) return json(200, { ok: true, ver, behind: !sameVer(cur.ver, clientVer) });
       cur = await loadForWrite(changes);
     }
