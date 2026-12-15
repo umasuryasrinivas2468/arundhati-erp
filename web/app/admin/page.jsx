@@ -694,6 +694,17 @@ function Students() {
   const withAtt = all.filter((u) => ERP.attendance.forEmp(u.empId).length).length;
   const setCourse = (c) => { studentCourse = c; studentYear = ''; bump(); };
   const setYear = (y) => { studentYear = y; bump(); };
+  // Every student (all courses and years) in one sheet, sorted by course, year and roll number.
+  const exportAll = () => {
+    const list = [...all].sort((a, b) => courseOf(a).localeCompare(courseOf(b)) || (a.year || 0) - (b.year || 0) || String(a.rollNo).localeCompare(String(b.rollNo)));
+    downloadXlsx(`students_${stamp()}.xlsx`,
+      ['Roll No.', 'Name', 'Course', 'Year', 'Batch', 'Category', 'Quota', 'College email', 'Phone', 'Attendance %', 'Days recorded'],
+      list.map((u) => {
+        const a = ERP.attendance.summarize(ERP.attendance.forEmp(u.empId));
+        return [u.rollNo, u.name, courseOf(u), YEAR_ROMAN[u.year] || u.year || '', u.batch || '', u.category || '', u.quota || '', u.email || '', u.phone || '', a.total ? a.percent : '', a.total];
+      }), 'Students');
+    toast(`Downloaded ${plural(list.length, 'student')}`);
+  };
 
   return (
     <>
@@ -704,9 +715,12 @@ function Students() {
       </div>
       <div className="card">
         <div className="card-head"><div><h3>Student directory</h3><p>{plural(all.length, 'student')} · login is the college email <span className="mono">rollno@aims.ac.in</span>, password is the roll number</p></div>
-          <div className="tabs">
-            <button className={studentCourse ? '' : 'active'} onClick={() => setCourse('')}>All <small className="muted">{all.length}</small></button>
-            {courses.map((c) => <button key={c} className={studentCourse === c ? 'active' : ''} onClick={() => setCourse(c)}>{c} <small className="muted">{count((u) => courseOf(u) === c)}</small></button>)}
+          <div className="row" style={{ gap: 10 }}>
+            <div className="tabs">
+              <button className={studentCourse ? '' : 'active'} onClick={() => setCourse('')}>All <small className="muted">{all.length}</small></button>
+              {courses.map((c) => <button key={c} className={studentCourse === c ? 'active' : ''} onClick={() => setCourse(c)}>{c} <small className="muted">{count((u) => courseOf(u) === c)}</small></button>)}
+            </div>
+            <button className="btn btn-primary btn-sm" disabled={!all.length} onClick={exportAll}><Icon name="download" size={15} /> Download Excel</button>
           </div></div>
         {studentCourse && years.length > 1 && (
           <div className="tabs" style={{ marginBottom: 12 }}>

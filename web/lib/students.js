@@ -5,6 +5,7 @@
  */
 import { ERP_STUDENTS } from './seed/students';
 import { PARAMEDICAL_STUDENTS } from './seed/paramedical-students';
+import { MBBS_FIRST_YEAR } from './seed/mbbs-first-year';
 
 export const YEAR_ROMAN = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV' };
 export const courseOf = (u) => u.course || 'MBBS';
@@ -30,7 +31,7 @@ export function studentUser(s) {
   };
 }
 
-export const seedStudentUsers = () => [...(ERP_STUDENTS || []), ...PARAMEDICAL_STUDENTS].map(studentUser);
+export const seedStudentUsers = () => [...(ERP_STUDENTS || []), ...MBBS_FIRST_YEAR, ...PARAMEDICAL_STUDENTS].map(studentUser);
 
 // The HR office login (HR portal). Change the password after the first sign-in.
 const HR_ACCOUNT = { empId: 'HR001', username: 'hr', password: 'aims@123', role: 'hr', name: 'HR Office', designation: 'HR Manager', dept: null, email: '', phone: '', joinDate: '', status: 'active' };
@@ -41,6 +42,7 @@ const HR_ACCOUNT = { empId: 'HR001', username: 'hr', password: 'aims@123', role:
 export const ROSTER_IMPORTS = [
   { id: 'paramedical-ii-iii-2026-11', users: () => PARAMEDICAL_STUDENTS.map(studentUser) },
   { id: 'hr-office-login-2026-11', users: () => [HR_ACCOUNT] },
+  { id: 'mbbs-i-2026-27', users: () => MBBS_FIRST_YEAR.map(studentUser) },
 ];
 export const seedImportedStaff = () => [HR_ACCOUNT];
 

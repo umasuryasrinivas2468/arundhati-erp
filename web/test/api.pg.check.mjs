@@ -88,12 +88,14 @@ try {
   step = 'roster import';
   await fresh();
   const imported = S.users.length - users.length;
-  assert.equal(imported, 234); assert.deepEqual([...S.rosterImports].sort(), ['hr-office-login-2026-11', 'paramedical-ii-iii-2026-11']);
+  assert.equal(imported, 234 + 150); assert.deepEqual([...S.rosterImports].sort(), ['hr-office-login-2026-11', 'mbbs-i-2026-27', 'paramedical-ii-iii-2026-11']);
   assert.equal(find('users', 'HR001', 'empId'), undefined);
   assert.ok(await pw('2308364039', 'changed'));
   const para = find('users', '2410767001', 'empId');
   assert.deepEqual([para.role, para.course, para.year, para.username], ['student', 'Nursing', 2, '2410767001@aims.ac.in']); assert.ok(await pw('2410767001', '2410767001'));
-  assert.ok(!S.users.some((u) => u.course && u.year === 1));
+  assert.ok(!S.users.some((u) => u.course && u.course !== 'MBBS' && u.year === 1)); // paramedical 1st years get no login
+  const mb1 = find('users', '2601052001', 'empId');
+  assert.deepEqual([mb1.role, mb1.course || 'MBBS', mb1.year, mb1.category, mb1.batch], ['student', 'MBBS', 1, 'A', 'I MBBS (2026–27)']); assert.ok(await pw('2601052001', '2601052001'));
   assert.ok(await login('AIMS/MLT/2419', 'AIMS/MLT/2419')); assert.ok(await login('2307321001@aims.ac.in', '2307321001'));
 
   step = 'faculty view';
