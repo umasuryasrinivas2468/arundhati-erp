@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import ERP from '@/lib/erp';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { MyRegularizations } from '@/components/hr';
+import { ActiveUsers } from '@/components/ActiveUsers';
+import { useMyClasses } from '@/components/Coordinators';
 import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard } from '@/components/ui';
@@ -564,6 +566,7 @@ function Announcements({ me }) {
 // ================= PAGE =================
 export default function FacultyPage() {
   const me = useRequireRole(['faculty']);
+  const myClasses = useMyClasses();
   if (!me) return null;
   const pendingCount = () => ERP.leaves.forEmp(me.empId).filter((l) => PENDING.includes(l.status)).length;
   const sections = [
@@ -572,6 +575,7 @@ export default function FacultyPage() {
     { id: 'apply', label: 'Apply Leave', icon: 'plus', render: (u) => <Apply me={u} /> },
     { id: 'leaves', label: 'My Leaves', icon: 'leave', render: (u) => <MyLeaves me={u} />, badge: pendingCount },
     { id: 'regularization', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
+    ...(myClasses.length ? [{ id: 'my-class', label: 'My Class', icon: 'cap', render: () => <ActiveUsers mine={myClasses} /> }] : []),
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
     { id: 'profile', label: 'Profile', icon: 'user', render: (u) => <Profile me={u} /> },
   ];

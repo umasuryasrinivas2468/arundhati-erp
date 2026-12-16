@@ -9,6 +9,12 @@
  *                       last sync, per collection { put:[items], del:[keys] }. Applied on top of the
  *                       LATEST state, filtered by role (see apply()), so concurrent edits don't clobber
  *                       each other. -> { ok, ver, behind } (behind: others wrote too, so refetch).
+ *   GET  /api/active-users?who=students|faculty&dept=&year=&section=&level=&search=&page=&all=1 -> who opens the
+ *                       portal and how often (all=1 returns every matching row, for CSV). Admin and principal: everyone.
+ *                       A class coordinator: only the students of their own class or section.
+ *   GET  /api/coordinators -> admin, principal: every class and its coordinators; student: their own coordinator;
+ *                       faculty, HOD: the classes they coordinate
+ *   PUT  /api/coordinators { batch, section ('' = whole class), empId (null = remove) } (admin only)
  *   GET  /api/pdf?id=<announcement id> -> the attached PDF (Supabase Storage, private bucket)
  *
  * Data lives in Postgres tables in Supabase (lib/store.js; schema web/db/001_schema.sql), read/written via REST.
@@ -21,11 +27,15 @@ import os from 'node:os';
 import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/students';
 import { clMonthLeft } from '@/lib/leaveRules';
-import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword } from '@/lib/store';
+import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf } from '@/lib/store';
+import { LEVELS } from '@/lib/usage';
+import { coordinatorFor, studentsOf, usageReport } from '@/lib/usageReport';
 
 export const dynamic = 'force-dynamic';
 
 const LEADERS = ['admin', 'principal', 'dean'];
+const USAGE_VIEWERS = ['admin', 'principal']; // Active Users report: everyone
+const COORDINATOR_ROLES = ['faculty', 'hod'];   // may be a class coordinator, who sees their own students in it
 const PENDING = ['Pending HOD', 'Pending Principal'];
 
 // ---------- Supabase store ----------
@@ -116,7 +126,9 @@ function session(req) {
   if (!t) return null;
   const [id, exp, mac] = t.split('.');
   if (!sameText(mac, sign(`${id}.${exp}`)) || Number(exp) < Date.now()) return null;
-  return Buffer.from(id, 'base64url').toString();
+  const empId = Buffer.from(id, 'base64url').toString();
+  markSeen(empId); // Active Users report: one row per user per day, in the background
+  return empId;
 }
 // ponytail: logout only clears the cookie; a copied token stays valid until it expires (12h). Add a revocation list if that matters.
 const cookie = (v, maxAge) => `sid=${v}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
@@ -352,6 +364,45 @@ async function handle(req, op) {
     if (!me) return signedOut();
     if (me.role !== 'student') return json(403, { ok: false, error: 'The timetable is available to students.' });
     return json(200, { ok: true, ...(one ? one.tt : await getTimetable(empId)) });
+  }
+
+  if (op === 'active-users' && req.method === 'GET') {
+    const me = await who();
+    if (!me) return signedOut();
+    const seesAll = USAGE_VIEWERS.includes(me.role), coordinates = COORDINATOR_ROLES.includes(me.role);
+    const coordinators = seesAll || coordinates ? (await loadCoordinators()).rows : [];
+    const mine = coordinates ? coordinators.filter((c) => c.emp_id === me.empId) : [];
+    if (!seesAll && !mine.length) return json(403, { ok: false, error: 'Only the Admin, the Principal and class coordinators can open this report.' });
+    const q = Object.fromEntries(new URL(req.url).searchParams);
+    if (!['students', 'faculty'].includes(q.who)) return json(400, { ok: false, error: 'who must be students or faculty' });
+    if (!seesAll && q.who !== 'students') return json(403, { ok: false, error: 'Coordinators can see their own students only.' });
+    if (q.level && !LEVELS.some((l) => l.id === q.level)) return json(400, { ok: false, error: 'Unknown usage level' });
+    const { people, start, today } = await loadUsage(q.who);
+    const report = usageReport(seesAll ? people : studentsOf(people, mine), start, today, { ...q, all: q.all === '1' });
+    if (q.who === 'students') report.rows = report.rows.map((r) => ({ ...r, coordinator: coordinatorFor(coordinators, r.batch, r.section)?.name || '' }));
+    return json(200, { ok: true, ...report });
+  }
+
+  if (op === 'coordinators' && req.method === 'GET') {
+    const me = await who();
+    if (!me) return signedOut();
+    if (me.role === 'student') return json(200, { ok: true, coordinator: (await coordinatorOf(me))?.name || null });
+    const { classes, rows } = await loadCoordinators();
+    if (USAGE_VIEWERS.includes(me.role)) return json(200, { ok: true, classes, coordinators: rows });
+    const nameOf = new Map(classes.map((c) => [c.batch, c.name]));
+    const mine = COORDINATOR_ROLES.includes(me.role) ? rows.filter((c) => c.emp_id === me.empId) : [];
+    return json(200, { ok: true, mine: mine.map((c) => `${nameOf.get(c.batch_id) || c.batch_id}${c.section ? ` · Section ${c.section}` : ''}`) });
+  }
+  if (op === 'coordinators' && req.method === 'PUT') {
+    const me = await who();
+    if (!me) return signedOut();
+    if (me.role !== 'admin') return json(403, { ok: false, error: 'Only the Admin can choose class coordinators.' });
+    const { batch, section, empId: pick } = await body(req);
+    const cls = (await loadCoordinators()).classes.find((c) => c.batch === batch);
+    if (!cls || (section !== '' && !cls.sections.includes(section))) return json(400, { ok: false, error: 'Unknown class or section' });
+    if (pick !== null && typeof pick !== 'string') return json(400, { ok: false, error: 'empId must be an employee ID or null' });
+    if (!(await setCoordinator(batch, section, pick, me.empId))) return json(400, { ok: false, error: 'Choose a current faculty member or HOD.' });
+    return json(200, { ok: true });
   }
 
   if (op === 'password' && req.method === 'POST') {

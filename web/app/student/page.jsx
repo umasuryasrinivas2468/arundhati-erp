@@ -10,6 +10,7 @@ import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { DataTable } from '@/components/DataTable';
 import { Timetable, fetchTimetable } from '@/components/Timetable';
 import { openModal } from '@/components/Modal';
+import { MyCoordinator } from '@/components/Coordinators';
 import { toast } from '@/components/Toast';
 import { FULL_MONTHS, monthRange, greeting, longDate } from '@/lib/dates';
 
@@ -134,7 +135,7 @@ function Dashboard({ me }) {
             <ul className="muted small" style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 7 }}>
               <li>Your attendance is marked from the biometric / class registers uploaded by the office.</li>
               <li>A minimum of <b>75%</b> attendance is required to sit for university exams.</li>
-              <li>Spot an error? Contact your class coordinator or the ERP administrator.</li>
+              <li>Spot an error? Contact <MyCoordinator /> or the ERP administrator.</li>
             </ul>
           </div>
         </div>
@@ -210,7 +211,7 @@ function Profile({ me }) {
             <dt>Overall attendance</dt><dd>{all.length ? <>{overall.percent}% <span className="muted small">· {all.length} day{all.length === 1 ? '' : 's'} on record</span></> : <span className="muted">No records yet</span>}</dd>
             <dt>Login (email)</dt><dd><code>{u.username}</code></dd>
           </dl>
-          <p className="muted small" style={{ margin: '18px 0 0' }}>To correct any of these details, please contact the ERP administrator or your class coordinator.</p>
+          <p className="muted small" style={{ margin: '18px 0 0' }}>To correct any of these details, please contact the ERP administrator or <MyCoordinator />.</p>
         </div>
       </div>
       <form className="card" onSubmit={submit} noValidate>

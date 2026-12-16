@@ -17,6 +17,8 @@
  */
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { WINDOW_DAYS, addDays, istDay } from './usage.js';
+import { KNOWN_OLD_LOGINS, className, coordinatorFor, peopleFrom } from './usageReport.js';
 
 const DB_VERSION = 6; // must equal DB_VERSION in lib/erp.js
 
@@ -379,3 +381,57 @@ export async function getUserAndTimetable(empId) {
   return { me, tt: shape(t.base, section, groups, { ...t.rest, slots, postings }) };
 }
 
+// ---------- Active Users report (db/011_user_daily_activity.sql) ----------
+// One row per user per day. The Set keeps it to one insert per user per day in this process; the table's key
+// ignores the rest (restarts). Never awaited, never throws: a failed insert must not touch the request. After a
+// failure all inserts pause for a minute, so a missing table or a database blip isn't hit by every request.
+const seen = { day: '', ids: new Set(), pausedUntil: 0 };
+export function markSeen(empId) {
+  const day = istDay();
+  if (seen.day !== day) { seen.day = day; seen.ids = new Set(); }
+  if (seen.ids.has(empId) || Date.now() < seen.pausedUntil) return;
+  const ids = seen.ids.add(empId);
+  call('erp_seen', { emp: empId, day }).catch((e) => {
+    ids.delete(empId); seen.pausedUntil = Date.now() + 60e3;
+    console.error('user_daily_activity insert failed:', e?.message || e);
+  });
+}
+
+const classSections = (batchId, sections) => sections.filter((s) => s.batch_id === batchId && !/week/i.test(s.name));
+// A student's timetable group: the practical batch (I, II MBBS), else the clinical batch (III, IV MBBS).
+// IV MBBS also has 2-week posting groups; those are a second grouping of the same students, so they are left out.
+function sectionOf(u, sections) {
+  const { section, groups } = pickSections(u, classSections(u.batch_id, sections));
+  return (section || groups[0])?.name || '';
+}
+// { people, start, today } for 'students' | 'faculty', kept for 60 seconds (filters and pages all read the same copy).
+const usageCache = new Map();
+export function loadUsage(who) {
+  const today = istDay(), hit = usageCache.get(who);
+  if (hit && hit.today === today && Date.now() - hit.at < 60e3) return hit.data;
+  const data = call('erp_usage', { who, today, from: addDays(today, -WINDOW_DAYS), old: KNOWN_OLD_LOGINS })
+    .then((raw) => ({ people: peopleFrom(raw, who, sectionOf), start: raw.start, today }));
+  usageCache.set(who, { today, at: Date.now(), data });
+  data.catch(() => { if (usageCache.get(who)?.data === data) usageCache.delete(who); }); // a failure is not cached
+  return data;
+}
+
+// ---------- class coordinators (db/012_class_coordinators.sql) ----------
+// { classes: [{ batch, label, sections: [names] }], rows: [{ batch_id, section, emp_id, name }] }. Not cached: it decides who may
+// see which students. Nobody is a coordinator until db/012 is run.
+export async function loadCoordinators() {
+  let r;
+  try { r = await call('erp_coordinators'); }
+  catch (e) { if (/could not find the function|does not exist/i.test(e.message)) return { classes: [], rows: [], sections: [] }; throw e; }
+  const classes = r.batches.map((b) => {
+    const all = classSections(b.id, r.sections), practical = all.filter((s) => s.kind === 'practical'); // same choice as sectionOf
+    return { batch: b.id, name: className(b), label: b.label, sections: (practical.length ? practical : all).map((s) => s.name) };
+  });
+  return { classes, rows: r.rows, sections: r.sections };
+}
+export const setCoordinator = async (batch, section, emp, by) => (await call('erp_set_coordinator', { batch, section, emp, by })).ok;
+// The coordinator of one signed-in student (a user object, as getUser returns it), or null.
+export async function coordinatorOf(me) {
+  const { rows, sections } = await loadCoordinators(), batch = parseBatch(me.batch)?.id;
+  return batch ? coordinatorFor(rows, batch, sectionOf({ batch_id: batch, roll_no: me.rollNo }, sections)) : null;
+}

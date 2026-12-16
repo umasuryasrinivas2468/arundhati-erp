@@ -26,6 +26,18 @@ insert into periods (id, seq, start_t, end_t, is_break, label) values
   ('P6', 7, '15:00', '16:00', false, null)
 on conflict (id) do update set seq = excluded.seq, start_t = excluded.start_t, end_t = excluded.end_t, is_break = excluded.is_break, label = excluded.label;
 
+-- What the timetable files (003-008) point at. A database loaded from a backup already has these rows (left as they are);
+-- a new, empty one does not, and the inserts below would fail on their foreign keys.
+insert into departments (id, name)
+select d, d from unnest(array['ANAT','PHYS','BIOC','CMED','PATH','MICRO','PHARM','FMED','GM','GS','OBG','PAED','ORTH','ENT','OPH','DVL','PSY','PULM','RAD','ANAES','DENT','ER']) d
+on conflict (id) do nothing;
+insert into batches (id, program_id, study_year, academic_year, label, phase) values
+  ('MBBS-1-2026-27', 'MBBS', 1, '2026-27', 'I MBBS (2026–27)',   'Phase I'),
+  ('MBBS-2-2025-26', 'MBBS', 2, '2025-26', 'II MBBS (2025–26)',  'Phase II'),
+  ('MBBS-3-2024-25', 'MBBS', 3, '2024-25', 'III MBBS (2024–25)', 'Phase III Part I'),
+  ('MBBS-4-2023-24', 'MBBS', 4, '2023-24', 'IV MBBS (2023–24)',  'Phase III Part II')
+on conflict do nothing;
+
 insert into subjects (code, name, dept_id, color) values
   ('ANA', 'Anatomy',               'ANAT', 'info'),
   ('PHY', 'Physiology',            'PHYS', 'ok'),

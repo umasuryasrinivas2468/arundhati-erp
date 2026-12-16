@@ -71,7 +71,7 @@ export function Shell({ user, sections }) {
           {sections.map((s) => {
             const n = s.badge ? s.badge() : 0;
             return (
-              <a key={s.id} href={s.href || `#${s.id}`} className={active.id === s.id ? 'active' : ''} {...(s.href ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+              <a key={s.id} href={s.href || `#${s.id}`} className={active.id === s.id ? 'active' : ''} onClick={() => setNavOpen(false)} {...(s.href ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
                 <Icon name={s.icon || 'home'} />
                 <span>{s.label}</span>
                 {s.badge && n ? <em className="nav-badge">{n}</em> : null}

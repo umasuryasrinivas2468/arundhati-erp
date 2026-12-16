@@ -12,6 +12,8 @@ import { toast } from '@/components/Toast';
 import { downloadXlsx, XLSX } from '@/lib/xlsx';
 import { DOW } from '@/lib/dates';
 import { Announcements } from '@/components/leaders';
+import { ActiveUsers } from '@/components/ActiveUsers';
+import { Coordinators } from '@/components/Coordinators';
 
 const A = ERP.attendance;
 const { iso, today, parseISO, isSunday } = ERP.util;
@@ -798,6 +800,8 @@ export default function AdminPage() {
     { id: 'records', label: 'Attendance Records', icon: 'calendar', render: () => <Records /> },
     { id: 'staff', label: 'Staff Directory', icon: 'users', render: (u) => <Staff me={u} /> },
     { id: 'students', label: 'Students', icon: 'cap', render: () => <Students /> },
+    { id: 'active-users', label: 'Active Users', icon: 'clock', render: () => <ActiveUsers /> },
+    { id: 'coordinators', label: 'Class Coordinators', icon: 'user', render: () => <Coordinators /> },
     { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;

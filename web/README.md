@@ -45,6 +45,8 @@ HTTPS and reverse-proxies to it. See the repo root `README.md` and `deploy/setup
 | `components/*` | The old `js/ui.js` mini-framework rebuilt as React: `Shell`, `DataTable`, `Modal`, `Toast`, `Icon`, charts (`ui.jsx`), `Calendar`, and the shared leader screens (`leaders.jsx`). |
 | `app/{faculty,hod,dean,principal,admin,student,hr}/page.jsx` | The seven role portals. |
 | `lib/hr.js` | HR calculations (late/early from each staff member's shift, days lost, leave balances, monthly leave report, leave-rules audit). The policy numbers are in `POLICY` at the top. |
+| `lib/usage.js`, `lib/usageReport.js`, `components/ActiveUsers.jsx` | Active Users report (admin, principal): usage levels, who is counted, the page. Visits are in `user_daily_activity` (`db/011`), written by `markSeen()` in `lib/store.js`. |
+| `components/Coordinators.jsx` | Class coordinators (`class_coordinators`, `db/012`): the admin picks them; they see their own students in the Active Users report; students see the name. |
 | `components/hr.jsx` | HR attachments and the staff-side attendance regularization screen (faculty + HOD portals). |
 | `app/page.jsx` | Login. |
 | `app/globals.css` | `styles.css` + `leaders.css` + page styles, carried over verbatim (shell selectors rescoped from `body.app` → `.app-shell`, login `body.login` → `.lg-page`). |
