@@ -68,7 +68,7 @@ h2 { font-size: 18px; } h3 { font-size: 16px; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn-primary { background: var(--primary); color: #fff; }
-:root[data-theme="dark"] .btn-primary { color: #04201d; }
+:root[data-theme="dark"] .btn-primary { color: #fff; }
 .btn-primary:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 35%, transparent); }
 .btn-danger { background: var(--bad); color: #fff; }
 .btn-ok { background: var(--ok); color: #fff; }
@@ -546,7 +546,7 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
   :root[data-theme="dark"] .lg-page {
     --lg-bg: var(--bg);
     --lg-card: var(--surface);
-    --lg-field: color-mix(in srgb, var(--navy) 55%, #0b1119);
+    --lg-field: var(--bg);
     --lg-border: var(--border);
     --lg-text: var(--text);
     --lg-muted: var(--muted);
@@ -554,7 +554,7 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
     --lg-accent-ink: color-mix(in srgb, var(--primary) 72%, #fff);
     --lg-accent-soft: color-mix(in srgb, var(--primary) 20%, #0f151b);
   }
-  :root[data-theme="dark"] .lg-mark { color: var(--navy); }
+  :root[data-theme="dark"] .lg-mark { color: #fff; }
 
   .lg-tools { position: fixed; top: 20px; right: 20px; z-index: 20; display: flex; gap: 10px; }
   .lg-tools .icon-btn {
@@ -997,16 +997,16 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
   --shadow: 0 1px 2px rgba(47,65,86,.05), 0 12px 32px rgba(47,65,86,.08);
 }
 :root[data-theme="dark"] {
-  /* Dark mode of the same palette: navy surfaces, sky-blue accent. */
-  --primary: var(--sky);
-  --bg: color-mix(in srgb, var(--navy) 45%, #0b1119);
-  --surface: color-mix(in srgb, var(--navy) 70%, #111a24);
-  --surface-2: color-mix(in srgb, var(--navy) 85%, var(--teal));
-  --border: color-mix(in srgb, var(--navy) 65%, var(--teal));
+  /* Dark mode of the same palette: deep navy canvas, Navy cards, Teal accent, Beige text, Sky Blue details. */
+  --primary: var(--teal);
+  --primary-2: var(--sky);
+  --primary-soft: color-mix(in srgb, var(--teal) 30%, #18222e);
+  --bg: color-mix(in srgb, var(--navy) 40%, #0c121a);
+  --surface: color-mix(in srgb, var(--navy) 65%, #121a24);
+  --surface-2: color-mix(in srgb, var(--navy) 85%, #121a24);
+  --border: color-mix(in srgb, var(--navy) 80%, var(--teal));
   --text: var(--beige);
-  --muted: color-mix(in srgb, var(--sky) 70%, var(--teal));
-  --primary-2: color-mix(in srgb, var(--teal) 50%, var(--sky));
-  --primary-soft: color-mix(in srgb, var(--teal) 35%, var(--navy));
+  --muted: color-mix(in srgb, var(--sky) 75%, var(--teal));
   --ok: #6fb89a;   --ok-soft: #16302a;
   --bad: #d88e93;  --bad-soft: #35222a;
   --warn: #d6b079; --warn-soft: #32281a;
@@ -1057,7 +1057,7 @@ input, select, textarea { border-radius: 12px; }
 .coming-soon .cs-mark { width: 78px; height: 78px; border-radius: 22px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 .coming-soon .cs-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
 .coming-soon .cs-pill { display: inline-flex; background: var(--primary); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 7px 16px; border-radius: 99px; }
-:root[data-theme="dark"] .coming-soon .cs-pill { color: #0f151b; }
+:root[data-theme="dark"] .coming-soon .cs-pill { color: #fff; }
 .coming-soon .cs-note { color: var(--muted); font-size: 15px; max-width: 440px; margin: 0; }
 
 /* Student ID / identity card follows the fixed palette */
@@ -1222,9 +1222,8 @@ table.tt-grid{border-collapse:separate;border-spacing:4px;width:100%;min-width:7
   .au-tiles .stat { padding: 12px; gap: 10px; } .au-tiles .stat-icon { display: none; }
 }
 
-/* Dark mode: --primary is the light Sky Blue, so white-text blocks use navy/teal gradients and
-   small sky-blue chips get navy text. */
+/* Dark mode: teal/navy gradients for the brand mark, hero and ID card. */
 :root[data-theme="dark"] .brand-mark { background: linear-gradient(135deg, var(--teal), color-mix(in srgb, var(--teal) 55%, var(--navy))); color: #fff; }
 :root[data-theme="dark"] .hero { background: linear-gradient(120deg, var(--teal), color-mix(in srgb, var(--teal) 55%, var(--navy)) 60%, var(--navy)); }
 :root[data-theme="dark"] .idcard { background: linear-gradient(135deg, var(--teal) 0%, color-mix(in srgb, var(--teal) 55%, var(--navy)) 55%, var(--navy) 100%); box-shadow: 0 14px 34px rgba(0,0,0,.35); }
-:root[data-theme="dark"] .chip-btn.active, :root[data-theme="dark"] .steps .st.on i { color: var(--navy); }
+:root[data-theme="dark"] .chip-btn.active, :root[data-theme="dark"] .steps .st.on i { color: #fff; }
