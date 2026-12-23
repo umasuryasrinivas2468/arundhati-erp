@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import ERP from '@/lib/erp';
 import { useErp } from '@/lib/ErpProvider';
-import { toggleTheme, isDark, ACCENTS, DEFAULT_ACCENT, getAccent, applyAccent } from '@/lib/theme';
+import { toggleTheme, isDark, clearSavedAccent } from '@/lib/theme';
 import { Icon } from './Icon';
 import { Avatar } from './ui';
 
@@ -17,11 +17,9 @@ export function Shell({ user, sections }) {
   const [navOpen, setNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [dark, setDark] = useState(false);
-  const [accentOpen, setAccentOpen] = useState(false);
-  const [accent, setAccent] = useState(DEFAULT_ACCENT);
   const rootRef = useRef(null);
 
-  useEffect(() => { setDark(isDark()); setAccent(getAccent()); }, []);
+  useEffect(() => { setDark(isDark()); clearSavedAccent(); }, []);
   useEffect(() => {
     const read = () => setHash(location.hash.slice(1));
     read();
@@ -31,7 +29,6 @@ export function Shell({ user, sections }) {
   useEffect(() => {
     const onDoc = (e) => {
       if (!e.target.closest?.('.notif')) setNotifOpen(false);
-      if (!e.target.closest?.('.accent-switch')) setAccentOpen(false);
     };
     document.addEventListener('click', onDoc);
     return () => document.removeEventListener('click', onDoc);
@@ -53,9 +50,6 @@ export function Shell({ user, sections }) {
     setNotifOpen(next);
     if (next) { ERP.notifications.markAllRead(user.empId); }
   };
-
-  const pickAccent = (hex) => { applyAccent(hex); setAccent(hex); };
-  const resetAccent = () => { applyAccent(''); setAccent(DEFAULT_ACCENT); };
 
   const unread = ERP.notifications.unread(user.empId);
   const notifs = notifOpen ? ERP.notifications.for(user.empId).slice(0, 12) : [];
@@ -103,24 +97,6 @@ export function Shell({ user, sections }) {
             <button className="icon-btn" aria-label="Toggle theme" onClick={() => setDark(toggleTheme() === 'dark')}>
               <Icon name={dark ? 'sun' : 'moon'} />
             </button>
-            <div className="accent-switch">
-              <button className="icon-btn accent-dot" aria-label="Accent colour" onClick={(e) => { e.stopPropagation(); setAccentOpen((v) => !v); setNotifOpen(false); }}>
-                <span className="accent-chip" />
-              </button>
-              {accentOpen && (
-                <div className="accent-panel">
-                  <div className="accent-head"><b>Accent colour</b><button className="accent-reset" onClick={resetAccent}><Icon name="swap" size={13} /> Reset</button></div>
-                  <div className="accent-grid">
-                    {ACCENTS.map((c) => (
-                      <button key={c} className={`accent-sw${accent.toLowerCase() === c.toLowerCase() ? ' on' : ''}`} style={{ background: c, color: c }} aria-label={c} title={c} onClick={() => pickAccent(c)}>
-                        {accent.toLowerCase() === c.toLowerCase() ? <Icon name="check" size={16} /> : null}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="accent-hex"><span className="sw" style={{ background: 'var(--primary)' }} /><code>{accent.toUpperCase()}</code><small>HEX</small></div>
-                </div>
-              )}
-            </div>
             <div className="notif">
               <button className="icon-btn" aria-label="Notifications" onClick={openNotif}>
                 <Icon name="bell" />{unread ? <em className="notif-dot" /> : null}
