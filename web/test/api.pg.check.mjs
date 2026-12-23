@@ -40,6 +40,7 @@ await server.initialise(); await server.start();
 const c = new pg.Client({ connectionString: URL_ }); await c.connect();
 await c.query(fs.readFileSync(new URL('../db/001_schema.sql', import.meta.url), 'utf8'));
 await c.query(fs.readFileSync(new URL('../db/006_api.sql', import.meta.url), 'utf8')); // the functions lib/store.js calls
+await c.query(fs.readFileSync(new URL('../db/013_biometric_punches.sql', import.meta.url), 'utf8'));
 {
   const known = new Set(users.map((u) => u.empId)), rows = {};
   const add = (t, r) => (rows[t] = rows[t] || []).push(...r);
@@ -60,7 +61,7 @@ const state = async () => { const t = {}; for (const x of TABLES) t[x] = (await 
 const pw = async (empId, p) => verifyPassword(p, (await c.query('select password_hash from user_credentials where emp_id = $1', [empId])).rows[0]?.password_hash);
 
 const app = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-p', String(APP)], {
-  env: { ...process.env, DATABASE_URL: URL_, SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', LOCAL_FILES_DIR: path.join(tmp, 'files'), SESSION_SECRET: 'x'.repeat(40) }, stdio: 'ignore',
+  env: { ...process.env, DATABASE_URL: URL_, SUPABASE_URL: '', SUPABASE_SERVICE_ROLE_KEY: '', LOCAL_FILES_DIR: path.join(tmp, 'files'), SESSION_SECRET: 'x'.repeat(40), PUNCH_SYNC_KEY: 'k'.repeat(40) }, stdio: 'ignore',
 });
 const base = `http://127.0.0.1:${APP}/api`;
 for (let i = 0; ; i++) { try { await fetch(`${base}/db`); break; } catch { if (i > 60) throw new Error('app did not start'); await new Promise((r) => setTimeout(r, 500)); } }
@@ -242,6 +243,23 @@ try {
   assert.deepEqual([find('regularizations', 'G1').status, find('regularizations', 'G1').actedBy], ['Approved', 'HR1']);
   assert.equal(att('F2', '2026-11-01').status, 'P'); assert.equal(att('S1', '2026-11-01'), undefined);
   assert.equal((await call('/file?kind=reg&id=G1', { sid: hr })).status, 200);
+
+  step = 'biometric punches';
+  const send = async (body, key) => { const x = await fetch(`${base}/punches`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, body: JSON.stringify(body) }); return { status: x.status, j: await x.json() }; };
+  const key = 'k'.repeat(40), punch = { code: 'f1', at: '2026-12-01T09:00:00', device: 'Gate' };
+  assert.equal((await send({ rows: [punch] })).status, 401); assert.equal((await send({ rows: [punch] }, 'k'.repeat(39))).status, 401);
+  assert.equal((await send({ rows: 'x' }, key)).status, 400); assert.equal((await send({ rows: Array(1001).fill(punch) }, key)).status, 400);
+  r = await send({ rows: [punch, { code: 'ZZ9', at: '2026-12-01T09:05:00' }, { code: 'S1', at: '2026-12-01T09:06:00' }, { code: 'F1', at: 'junk' }] }, key);
+  assert.deepEqual([r.status, r.j.added, r.j.rejected, r.j.unknown], [200, 3, 1, ['ZZ9']]);
+  assert.equal((await send({ rows: [punch] }, key)).j.added, 0); // sent twice, stored once
+  const range = '/punches?from=2026-12-01&to=2026-12-01';
+  assert.equal((await call(range)).status, 401); assert.equal((await call(range, { sid: fac })).status, 403); assert.equal((await call(range, { sid: hod })).status, 403);
+  assert.equal((await call('/punches?from=2026-12-02&to=2026-12-01', { sid: hr })).status, 400);
+  r = await call(range, { sid: hr }); assert.deepEqual(r.j.rows.map((x) => [x.emp_code, x.name]), [['ZZ9', null], ['F1', 'Fac']]); // no student punches
+  assert.equal((await send({ rows: [], devices: Array(201).fill({ serial: 'X' }) }, key)).status, 400);
+  assert.equal((await send({ rows: [], devices: [{ serial: 'gate', name: 'Main gate', idleSec: 20 }] }, key)).status, 200);
+  r = await call(range, { sid: hr }); assert.deepEqual(r.j.devices.map((d) => [d.serial, d.name, d.online, d.punches]), [['GATE', 'Main gate', true, 1]]);
+  assert.ok(r.j.sync.at); assert.equal((await call(`${range}&unmatched=1`, { sid: adm })).j.total, 1); assert.equal((await call(`${range}&q=fac`, { sid: hr })).j.total, 1);
 
   step = 'HR deletes + resigned';
   await put(hr, { reviews: { del: ['R1'] }, users: { del: ['F2'] } }, null);

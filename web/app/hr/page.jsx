@@ -12,6 +12,7 @@ import { Announcements } from '@/components/leaders';
 import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
 import { downloadXlsx } from '@/lib/xlsx';
+import { Punches } from '@/components/Punches';
 import { FileLink, FilePick, RegBadge } from '@/components/hr';
 import * as H from '@/lib/hr';
 
@@ -522,7 +523,7 @@ function Attendance() {
           <label className="field"><span>Category</span><select value={st.cat} onChange={(e) => set({ cat: e.target.value, dept: '' })}><option value="">All staff</option>{H.CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select></label>
           <button className="btn btn-ghost" onClick={exportAll} disabled={!withData.length}><Icon name="download" size={16} /> Export all</button>
         </div>
-        <p className="muted small" style={{ margin: '12px 0 0' }}>Biometric records uploaded by the administrator (Admin → Upload attendance). This view is read-only; approved regularizations mark a day present.</p>
+        <p className="muted small" style={{ margin: '12px 0 0' }}>Filled from biometric punches (see Devices &amp; Logs) and from the Excel files the administrator uploads; an upload replaces the punches for its days. This view is read-only; approved regularizations mark a day present.</p>
       </div>
 
       <div className="tabs" style={{ alignSelf: 'flex-start' }}>
@@ -828,6 +829,7 @@ export default function HrPage() {
     { id: 'performance', label: 'Performance', title: 'Performance Reviews', icon: 'star', render: () => <Performance /> },
     { id: 'documents', label: 'Documents', icon: 'file', render: () => <Documents /> },
     { id: 'attendance', label: 'Attendance', title: 'Daily Attendance', icon: 'calendar', render: () => <Attendance /> },
+    { id: 'punches', label: 'Devices & Logs', title: 'Biometric Devices & Logs', icon: 'clock', render: () => <Punches /> },
     { id: 'regularizations', label: 'Regularizations', title: 'Attendance Regularizations', icon: 'clipboard', badge: () => ERP.regularizations.pending().length, render: (u) => <Regularizations me={u} /> },
     { id: 'leave-balances', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
     { id: 'approved-leaves', label: 'Approved Leaves', title: 'Approved Leaves (for pay calculation)', icon: 'check', render: () => <ApprovedLeaves /> },

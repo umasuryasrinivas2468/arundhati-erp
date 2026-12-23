@@ -13,7 +13,8 @@
     "lint": "next lint",
     "dev:app": "next dev",
     "db": "node scripts/localdb.mjs",
-    "db:load": "node scripts/migrate-to-tables.mjs"
+    "db:load": "node scripts/migrate-to-tables.mjs",
+    "essl:sync": "node scripts/essl-sync.mjs"
   },
   "dependencies": {
     "next": "15.5.31",

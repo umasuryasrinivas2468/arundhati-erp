@@ -437,3 +437,7 @@ export async function coordinatorOf(me) {
   const { rows, sections } = await loadCoordinators(), batch = parseBatch(me.batch)?.id;
   return batch ? coordinatorFor(rows, batch, sectionOf({ batch_id: batch, roll_no: me.rollNo }, sections)) : null;
 }
+
+// ---------- biometric punches (db/013_biometric_punches.sql) ----------
+export const addPunches = (rows, devices) => call('erp_punches_add', { rows, ...(devices ? { devices } : {}) });
+export const listPunches = (q) => call('erp_punches_list', q);

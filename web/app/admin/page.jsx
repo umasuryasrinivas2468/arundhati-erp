@@ -14,6 +14,7 @@ import { DOW } from '@/lib/dates';
 import { Announcements } from '@/components/leaders';
 import { ActiveUsers } from '@/components/ActiveUsers';
 import { Coordinators } from '@/components/Coordinators';
+import { Punches } from '@/components/Punches';
 
 const A = ERP.attendance;
 const { iso, today, parseISO, isSunday } = ERP.util;
@@ -540,7 +541,7 @@ function Records() {
             { key: 'status', label: 'Status', render: (r) => <><StatusBadge code={r.status} /> <small className="muted">{ERP.STATUS[r.status]?.label || ''}</small></> },
             { key: 'inTime', label: 'In', render: (r) => r.inTime || '—' },
             { key: 'outTime', label: 'Out', render: (r) => r.outTime || '—' },
-            { key: 'uploadId', label: 'Source', render: (r) => { const up = A.uploads().find((u) => u.id === r.uploadId); return <small className="muted" title={up?.fileName || ''}>{up ? (up.fileName.length > 26 ? up.fileName.slice(0, 24) + '…' : up.fileName) : '—'}</small>; } },
+            { key: 'uploadId', label: 'Source', render: (r) => { const up = A.uploads().find((u) => u.id === r.uploadId); return <small className="muted" title={up?.fileName || ''}>{up ? (up.fileName.length > 26 ? up.fileName.slice(0, 24) + '…' : up.fileName) : r.source === 'punch' ? 'Biometric punches' : '—'}</small>; } },
           ]}
         />
       </div>
@@ -796,6 +797,7 @@ export default function AdminPage() {
   const sections = [
     { id: 'dashboard', label: 'Dashboard', title: 'Admin dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     { id: 'upload', label: 'Upload Attendance', icon: 'upload', render: (u) => <Upload me={u} />, badge: () => (uploadPending ? 1 : 0) },
+    { id: 'punches', label: 'Devices & Logs', title: 'Biometric Devices & Logs', icon: 'clock', render: () => <Punches /> },
     { id: 'history', label: 'Upload History', icon: 'excel', render: () => <History /> },
     { id: 'records', label: 'Attendance Records', icon: 'calendar', render: () => <Records /> },
     { id: 'staff', label: 'Staff Directory', icon: 'users', render: (u) => <Staff me={u} /> },

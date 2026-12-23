@@ -16,11 +16,16 @@
  *   GET  /api/coordinators -> admin, principal: every class and its coordinators; student: their own coordinator;
  *                       faculty, HOD: the classes they coordinate
  *   PUT  /api/coordinators { batch, section ('' = whole class), empId (null = remove) } (admin only)
+ *   POST /api/punches   { rows: [{ code, at, device, direction }], devices?: [{ serial, name, location, idleSec }] } from the
+ *                       eSSL server's sync script (deploy/essl), with Authorization: Bearer <PUNCH_SYNC_KEY>, no session.
+ *                       An empty rows list is a heartbeat; devices is every machine registered in eSSL.
+ *   GET  /api/punches?from=&to=&q=&unmatched=1&page= -> every biometric punch, newest first, and the machines (HR and Admin)
  *   GET  /api/pdf?id=<announcement id> -> the attached PDF (Supabase Storage, private bucket)
  *
  * Data lives in Postgres tables in Supabase (lib/store.js; schema web/db/001_schema.sql), read/written via REST.
  * Passwords are scrypt hashes in user_credentials; the browser never receives them.
- * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (server only), SESSION_SECRET (>= 32 chars).
+ * Env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (server only), SESSION_SECRET (>= 32 chars),
+ *      PUNCH_SYNC_KEY (>= 32 chars; without it POST /api/punches is off).
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -29,7 +34,8 @@ import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/students';
 import { clMonthLeft } from '@/lib/leaveRules';
 import { passwordProblem } from '@/lib/passwordPolicy';
-import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf } from '@/lib/store';
+import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches } from '@/lib/store';
+import { MAX_ROWS, MAX_DEVICES, cleanPunches, cleanDevices } from '@/lib/punches';
 import { LEVELS } from '@/lib/usage';
 import { coordinatorFor, studentsOf, usageReport } from '@/lib/usageReport';
 
@@ -38,6 +44,8 @@ export const dynamic = 'force-dynamic';
 const LEADERS = ['admin', 'principal', 'dean'];
 const USAGE_VIEWERS = ['admin', 'principal']; // Active Users report: everyone
 const COORDINATOR_ROLES = ['faculty', 'hod'];   // may be a class coordinator, who sees their own students in it
+const PUNCH_VIEWERS = ['admin', 'hr'];
+const PUNCH_PAGE = 100;
 const PENDING = ['Pending HOD', 'Pending Principal'];
 
 // ---------- Supabase store ----------
@@ -320,6 +328,18 @@ async function handle(req, op) {
   }
   if (op === 'logout') return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
 
+  // The eSSL server's sync script: a shared key instead of a session.
+  if (op === 'punches' && req.method === 'POST') {
+    const key = process.env.PUNCH_SYNC_KEY || '';
+    if (key.length < 32) return json(503, { ok: false, error: 'Punch sync is not set up on this server' });
+    if (!sameText(req.headers.get('authorization') || '', `Bearer ${key}`)) return json(401, { ok: false, error: 'Wrong sync key' });
+    const { rows, devices } = await body(req);
+    if (!Array.isArray(rows) || rows.length > MAX_ROWS) return json(400, { ok: false, error: `Send { rows: [...] } with at most ${MAX_ROWS} rows` });
+    if (devices?.length > MAX_DEVICES) return json(400, { ok: false, error: `At most ${MAX_DEVICES} devices` });
+    const clean = cleanPunches(rows);
+    return json(200, { ok: true, rejected: clean.rejected, ...(await addPunches(clean.rows, cleanDevices(devices))) });
+  }
+
   const empId = session(req);
   const signedOut = () => json(401, { ok: false, error: 'Not signed in' }, { 'Set-Cookie': cookie('', 0) });
   if (!empId) return signedOut();
@@ -389,6 +409,17 @@ async function handle(req, op) {
     const report = usageReport(seesAll ? people : studentsOf(people, mine), start, today, { ...q, all: q.all === '1' });
     if (q.who === 'students') report.rows = report.rows.map((r) => ({ ...r, coordinator: coordinatorFor(coordinators, r.batch, r.section)?.name || '' }));
     return json(200, { ok: true, ...report });
+  }
+
+  if (op === 'punches' && req.method === 'GET') {
+    const me = await who();
+    if (!me) return signedOut();
+    if (!PUNCH_VIEWERS.includes(me.role)) return json(403, { ok: false, error: 'Only HR and the Admin can see biometric punches.' });
+    const q = Object.fromEntries(new URL(req.url).searchParams), isDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !Number.isNaN(Date.parse(d));
+    if (!isDay(q.from) || !isDay(q.to) || q.to < q.from) return json(400, { ok: false, error: 'Choose a valid date range' });
+    const page = Math.min(1e5, Math.max(1, parseInt(q.page, 10) || 1));
+    const r = await listPunches({ from: q.from, to: q.to, q: str(q.q, 80).trim(), unmatched: q.unmatched === '1', limit: PUNCH_PAGE, offset: (page - 1) * PUNCH_PAGE });
+    return json(200, { ok: true, ...r, page, pages: Math.max(1, Math.ceil(r.total / PUNCH_PAGE)) });
   }
 
   if (op === 'coordinators' && req.method === 'GET') {
