@@ -1,6 +1,7 @@
 /* CampusHub AIMS — the server API (Next.js Route Handler, data in Supabase).
  *
- *   POST /api/login     { username, password } -> sets an HttpOnly session cookie
+ *   POST /api/login     { username, password } -> sets an HttpOnly session cookie. A default or temporary password gets
+ *                       { mustChange: true } and no session until the call is repeated with { next: <new password> }.
  *   POST /api/logout
  *   POST /api/password  { current, next }      -> change your own password
  *   GET  /api/db        -> { ok, db, me, ver }: only what the signed-in user may see (401 when signed out)
@@ -27,6 +28,7 @@ import os from 'node:os';
 import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/students';
 import { clMonthLeft } from '@/lib/leaveRules';
+import { passwordProblem } from '@/lib/passwordPolicy';
 import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf } from '@/lib/store';
 import { LEVELS } from '@/lib/usage';
 import { coordinatorFor, studentsOf, usageReport } from '@/lib/usageReport';
@@ -301,13 +303,19 @@ async function handle(req, op) {
   if (op === 'login' && req.method === 'POST') {
     const ip = ipOf(req);
     if (throttled(ip)) return json(429, { ok: false, error: 'Too many attempts. Try again in 15 minutes.' });
-    const { username, password } = await body(req);
+    const { username, password, next } = await body(req);
     const q = String(username || '').trim().toLowerCase();
     await ensureRoster();
     const u = typeof password === 'string' && password && await findLogin(q, password);
     if (!u) { miss(ip); return json(401, { ok: false, error: 'Invalid username or password. Please try again.' }); }
     if (FORMER.includes(u.status)) return json(403, { ok: false, error: 'This account is no longer active. Please contact HR.' });
     fails.delete(ip);
+    if (u.mustChange) {
+      if (next === undefined) return json(403, { ok: false, mustChange: true, error: 'Set a new password to continue.' });
+      const problem = passwordProblem(next, password);
+      if (problem) return json(400, { ok: false, mustChange: true, error: problem });
+      await setPassword(u.empId, next);
+    }
     return json(200, { ok: true, me: u.empId }, { 'Set-Cookie': cookie(token(u.empId), TTL) });
   }
   if (op === 'logout') return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
@@ -407,7 +415,8 @@ async function handle(req, op) {
 
   if (op === 'password' && req.method === 'POST') {
     const { current, next } = await body(req);
-    if (typeof next !== 'string' || next.length < 6) return json(400, { ok: false, error: 'New password must be at least 6 characters' });
+    const problem = passwordProblem(next, current);
+    if (problem) return json(400, { ok: false, error: problem });
     if (!(await who())) return signedOut();
     if (typeof current !== 'string' || !(await checkPassword(empId, current))) return json(400, { ok: false, error: 'Current password is incorrect' });
     await setPassword(empId, next);

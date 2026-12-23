@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import ERP from '@/lib/erp';
 import { useErp } from '@/lib/ErpProvider';
 import { Icon } from '@/components/Icon';
+import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
 import { toggleTheme, isDark, ACCENTS, DEFAULT_ACCENT, getAccent, applyAccent } from '@/lib/theme';
 
 export default function LoginPage() {
@@ -13,6 +14,9 @@ export default function LoginPage() {
   const [showPw, setShowPw] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [mustChange, setMustChange] = useState(false); // default or temporary password: a new one is needed to get in
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,17 +48,27 @@ export default function LoginPage() {
   };
   const fail = (msg) => { setError(msg); setInfo(''); setBusy(false); busyRef.current = false; shake(); };
 
-  const attempt = (user, pass, onDone) => {
+  const attempt = (user, pass, newPass) => {
     if (busyRef.current) return;
     if (!user.trim() || !pass) return fail('Enter both username and password.');
     setBusy(true); busyRef.current = true; setError('');
-    ERP.auth.login(user, pass).then((u) => {
+    ERP.auth.login(user, pass, newPass).then((u) => {
       setOkName(u.name.split(' ').slice(0, 2).join(' '));
       setTimeout(() => router.push(ERP.auth.homeFor(u.role)), 380);
-    }, (e) => { onDone && onDone(false); fail(e.message); });
+    }, (e) => {
+      if (e.mustChange && newPass === undefined) { setMustChange(true); setShowPw(false); setInfo(''); setBusy(false); busyRef.current = false; return; }
+      fail(e.message);
+    });
   };
 
-  const onSubmit = (e) => { e.preventDefault(); attempt(username, password); };
+  const onSubmit = (e) => {
+    e.preventDefault();
+    if (!mustChange) return attempt(username, password);
+    const problem = passwordProblem(next, password) || (next !== confirm && 'Passwords do not match.');
+    if (problem) return fail(problem);
+    attempt(username, password, next);
+  };
+  const backToSignIn = () => { setMustChange(false); setPassword(''); setNext(''); setConfirm(''); setError(''); setShowPw(false); };
 
   return (
     <div className="lg-page">
@@ -86,12 +100,33 @@ export default function LoginPage() {
         <header className="lg-head">
           <span className="lg-mark"><Icon name="home" size={26} /></span>
           <h1 className="lg-title">CampusHub AIMS</h1>
-          <p className="lg-sub">Sign in to your portal</p>
+          <p className="lg-sub">{mustChange ? 'Set a new password to continue' : 'Sign in to your portal'}</p>
         </header>
 
         <form className="lg-card" ref={formRef} onSubmit={onSubmit} noValidate autoComplete="on">
-          {error && <div className="lg-err"><Icon name="alert" size={16} /><span>{error}</span></div>}
+          {error && <div className="lg-err" role="alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
           {info && !error && <div className="lg-info"><Icon name="alert" size={16} /><span>{info}</span></div>}
+          {mustChange ? <>
+            <div className="lg-info"><Icon name="alert" size={16} /><span>You are using a default or temporary password. Choose your own to open your portal.</span></div>
+            <input type="hidden" name="username" autoComplete="username" value={username} readOnly />
+            <label className="field">
+              <span>New password</span>
+              <div className="pw-wrap">
+                <input key="next" name="new-password" type={showPw ? 'text' : 'password'} autoComplete="new-password" autoFocus aria-describedby="pw-rules"
+                  value={next} onChange={(e) => { setNext(e.target.value); setError(''); }} required />
+                <button type="button" className="pw-toggle" aria-label={showPw ? 'Hide password' : 'Show password'} onClick={() => setShowPw((v) => !v)}>
+                  <Icon name={showPw ? 'eyeOff' : 'eye'} />
+                </button>
+              </div>
+              <small id="pw-rules">{PASSWORD_RULES_TEXT}</small>
+            </label>
+            <label className="field">
+              <span>Confirm new password</span>
+              <input name="confirm-password" type={showPw ? 'text' : 'password'} autoComplete="new-password"
+                value={confirm} onChange={(e) => { setConfirm(e.target.value); setError(''); }} required />
+            </label>
+            <div className="lg-row-right"><button type="button" className="lg-forgot" onClick={backToSignIn}>Back to sign in</button></div>
+          </> : <>
           <label className="field">
             <span>Username</span>
             <input name="username" autoComplete="username" placeholder="Roll number, email or username" value={username}
@@ -112,8 +147,9 @@ export default function LoginPage() {
               Forgot Password?
             </button>
           </div>
+          </>}
           <button className="btn btn-primary btn-block lg-submit" type="submit" disabled={busy}>
-            {okName ? <><Icon name="check" size={16} /> Welcome, {okName}</> : busy ? <><span className="spin" /> Signing in…</> : 'Sign In'}
+            {okName ? <><Icon name="check" size={16} /> Welcome, {okName}</> : busy ? <><span className="spin" /> {mustChange ? 'Saving…' : 'Signing in…'}</> : mustChange ? 'Save and continue' : 'Sign In'}
           </button>
         </form>
 
