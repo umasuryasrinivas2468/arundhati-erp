@@ -68,7 +68,7 @@ h2 { font-size: 18px; } h3 { font-size: 16px; }
 .btn:active { transform: translateY(1px); }
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn-primary { background: var(--primary); color: #fff; }
-:root[data-theme="dark"] .btn-primary { color: #fff; }
+:root[data-theme="dark"] .btn-primary { color: #04201d; }
 .btn-primary:hover:not(:disabled) { box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 35%, transparent); }
 .btn-danger { background: var(--bad); color: #fff; }
 .btn-ok { background: var(--ok); color: #fff; }
@@ -199,7 +199,7 @@ textarea { resize: vertical; }
 .badge-accent { background: var(--accent-soft); color: var(--accent); }
 .badge-muted { background: var(--surface-2); color: var(--muted); }
 
-/* Avatars follow the palette's --primary instead of a per-person hashed hue. */
+/* Avatars follow the chosen accent instead of a per-person hashed hue. */
 .avatar { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; flex: none; color: color-mix(in srgb, var(--primary) 72%, #000); background: var(--primary-soft); }
 :root[data-theme="dark"] .avatar { color: color-mix(in srgb, var(--primary) 55%, #fff); background: color-mix(in srgb, var(--primary) 26%, var(--surface)); }
 .person { display: flex; gap: 10px; align-items: center; }
@@ -528,9 +528,9 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
 }
 
 /* ============ login — CampusHub AIMS (soft, centered) ============ */
-  /* Login palette is derived from the fixed --primary (Navy). */
+  /* Login palette follows the chosen accent (--primary), so the colour picker recolours the whole screen. */
   .lg-page {
-    --lg-bg: var(--beige);
+    --lg-bg: color-mix(in srgb, var(--primary) 7%, #eef0f2);
     --lg-card: #ffffff;
     --lg-field: color-mix(in srgb, var(--primary) 4%, #f7f8f9);
     --lg-border: color-mix(in srgb, var(--primary) 12%, #e3e7ea);
@@ -544,23 +544,23 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
     background: var(--lg-bg);
   }
   :root[data-theme="dark"] .lg-page {
-    --lg-bg: var(--bg);
-    --lg-card: var(--surface);
-    --lg-field: var(--bg);
-    --lg-border: var(--border);
+    --lg-bg: color-mix(in srgb, var(--primary) 10%, #0f151b);
+    --lg-card: color-mix(in srgb, var(--primary) 6%, #161e26);
+    --lg-field: color-mix(in srgb, var(--primary) 6%, #141b22);
+    --lg-border: color-mix(in srgb, var(--primary) 16%, #283440);
     --lg-text: var(--text);
     --lg-muted: var(--muted);
     --lg-accent: var(--primary);
     --lg-accent-ink: color-mix(in srgb, var(--primary) 72%, #fff);
     --lg-accent-soft: color-mix(in srgb, var(--primary) 20%, #0f151b);
   }
-  :root[data-theme="dark"] .lg-mark { color: #fff; }
 
   .lg-tools { position: fixed; top: 20px; right: 20px; z-index: 20; display: flex; gap: 10px; }
   .lg-tools .icon-btn {
     background: var(--lg-card); border: 1px solid var(--lg-border); color: var(--lg-muted); box-shadow: 0 1px 3px rgba(30,45,60,.08);
   }
   .lg-tools .icon-btn:hover { background: var(--lg-accent-soft); color: var(--lg-accent-ink); }
+  .lg-tools .accent-dot .accent-chip { box-shadow: 0 0 0 2px var(--lg-card), 0 0 0 3px var(--lg-border); }
 
   .lg-wrap { width: min(420px, 100%); display: flex; flex-direction: column; align-items: center; gap: 20px; animation: fade .4s ease-out; }
 
@@ -977,36 +977,34 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
    shadows, floating sidebar). No markup / logic / nav changes.
    =================================================================== */
 :root {
-  /* Fixed palette: Navy #2F4156 · Teal #567C8D · Sky Blue #C8D9E6 · Beige #F5EFEB · White #FFFFFF */
-  --navy: #2F4156; --teal: #567C8D; --sky: #C8D9E6; --beige: #F5EFEB; --white: #FFFFFF;
-  --primary: var(--navy);
-  --primary-2: var(--teal);
-  --primary-soft: color-mix(in srgb, var(--sky) 60%, #ffffff);
-  --bg: var(--beige);
-  --surface: var(--white);
-  --surface-2: color-mix(in srgb, var(--sky) 35%, #ffffff);
-  --border: color-mix(in srgb, var(--sky) 70%, var(--beige));
-  --text: #1f2c3b;
-  --muted: #5f7584;
+  --primary: #475569;
+  --primary-2: color-mix(in srgb, var(--primary) 72%, #ffffff);
+  --primary-soft: color-mix(in srgb, var(--primary) 15%, #ffffff);
+  --bg: color-mix(in srgb, var(--primary) 8%, #ffffff);
+  --surface: #ffffff;
+  --surface-2: color-mix(in srgb, var(--primary) 6%, #ffffff);
+  --border: color-mix(in srgb, var(--primary) 11%, #e7eaed);
+  --text: #212b34;
+  --muted: #64727d;
   --ok: #4f9b7e;   --ok-soft: #e1f0ea;
   --bad: #c86a72;  --bad-soft: #f8e7e8;
   --warn: #c0935f; --warn-soft: #f8efe0;
-  --info: var(--teal); --info-soft: color-mix(in srgb, var(--sky) 55%, #ffffff);
+  --info: #6888b0; --info-soft: #e8edf4;
   --accent: #8f82b0; --accent-soft: #eee9f4;
   --radius: 20px;
-  --shadow: 0 1px 2px rgba(47,65,86,.05), 0 12px 32px rgba(47,65,86,.08);
+  --shadow: 0 1px 2px rgba(30,40,55,.04), 0 12px 32px rgba(30,40,55,.07);
 }
 :root[data-theme="dark"] {
-  /* Dark mode of the same palette: deep navy canvas, Navy cards, Teal accent, Beige text, Sky Blue details. */
-  --primary: var(--teal);
-  --primary-2: var(--sky);
-  --primary-soft: color-mix(in srgb, var(--teal) 30%, #18222e);
-  --bg: color-mix(in srgb, var(--navy) 40%, #0c121a);
-  --surface: color-mix(in srgb, var(--navy) 65%, #121a24);
-  --surface-2: color-mix(in srgb, var(--navy) 85%, #121a24);
-  --border: color-mix(in srgb, var(--navy) 80%, var(--teal));
-  --text: var(--beige);
-  --muted: color-mix(in srgb, var(--sky) 75%, var(--teal));
+  --primary: #8793a8;
+  /* Surfaces are tinted by the chosen accent (like light mode), so the colour applies across the whole dark UI. */
+  --bg: color-mix(in srgb, var(--primary) 14%, #0a0e12);
+  --surface: color-mix(in srgb, var(--primary) 11%, #0f141a);
+  --surface-2: color-mix(in srgb, var(--primary) 16%, #131920);
+  --border: color-mix(in srgb, var(--primary) 24%, #1e2730);
+  --text: #e3e9ef;
+  --muted: #93a2b0;
+  --primary-2: color-mix(in srgb, var(--primary) 70%, #ffffff);
+  --primary-soft: color-mix(in srgb, var(--primary) 26%, #0f151b);
   --ok: #6fb89a;   --ok-soft: #16302a;
   --bad: #d88e93;  --bad-soft: #35222a;
   --warn: #d6b079; --warn-soft: #32281a;
@@ -1049,7 +1047,7 @@ input, select, textarea { border-radius: 12px; }
 .avatar { border-radius: 30%; }
 .brand-mark { border-radius: 14px; }
 
-/* Cohesive hero / brand gradients that follow the fixed palette */
+/* Cohesive hero / brand gradients that follow the chosen accent (softened) */
 .hero { background: linear-gradient(120deg, color-mix(in srgb, var(--primary) 88%, #fff), var(--primary) 60%, color-mix(in srgb, var(--primary) 90%, #000)); }
 
 /* "Coming soon" module placeholder */
@@ -1057,14 +1055,35 @@ input, select, textarea { border-radius: 12px; }
 .coming-soon .cs-mark { width: 78px; height: 78px; border-radius: 22px; display: grid; place-items: center; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
 .coming-soon .cs-title { font-size: 26px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
 .coming-soon .cs-pill { display: inline-flex; background: var(--primary); color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; padding: 7px 16px; border-radius: 99px; }
-:root[data-theme="dark"] .coming-soon .cs-pill { color: #fff; }
+:root[data-theme="dark"] .coming-soon .cs-pill { color: #0f151b; }
 .coming-soon .cs-note { color: var(--muted); font-size: 15px; max-width: 440px; margin: 0; }
 
-/* Student ID / identity card follows the fixed palette */
+/* Student ID / identity card follows the chosen accent (softened) */
 .idcard {
   background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 85%, #fff) 0%, var(--primary) 55%, color-mix(in srgb, var(--primary) 90%, #000) 100%);
   box-shadow: 0 14px 34px color-mix(in srgb, var(--primary) 26%, transparent);
 }
+
+/* ---------- accent colour picker ---------- */
+.accent-switch { position: relative; }
+.accent-dot { padding: 0; }
+.accent-dot .accent-chip { width: 18px; height: 18px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border); }
+.accent-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); width: 260px; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); padding: 14px; z-index: 50; animation: pop .15s ease-out;
+}
+.accent-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.accent-head b { font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.accent-reset { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; font: inherit; font-size: 12px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.accent-reset:hover { color: var(--text); }
+.accent-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.accent-sw { width: 100%; aspect-ratio: 1; border-radius: 12px; border: 0; cursor: pointer; display: grid; place-items: center; color: #fff; transition: transform .12s; }
+.accent-sw:hover { transform: scale(1.08); }
+.accent-sw.on { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px currentColor; }
+.accent-hex { display: flex; align-items: center; gap: 10px; margin-top: 14px; background: var(--surface-2); border-radius: 12px; padding: 8px 12px; font-size: 13px; }
+.accent-hex .sw { width: 22px; height: 22px; border-radius: 50%; flex: none; }
+.accent-hex code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
+.accent-hex small { margin-left: auto; color: var(--muted); font-weight: 700; letter-spacing: .05em; }
 
 /* Keep the mobile drawer behaviour intact (no floating margin on phones) */
 @media (max-width: 860px) {
@@ -1221,9 +1240,3 @@ table.tt-grid{border-collapse:separate;border-spacing:4px;width:100%;min-width:7
   .au-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .au-tiles .stat { padding: 12px; gap: 10px; } .au-tiles .stat-icon { display: none; }
 }
-
-/* Dark mode: teal/navy gradients for the brand mark, hero and ID card. */
-:root[data-theme="dark"] .brand-mark { background: linear-gradient(135deg, var(--teal), color-mix(in srgb, var(--teal) 55%, var(--navy))); color: #fff; }
-:root[data-theme="dark"] .hero { background: linear-gradient(120deg, var(--teal), color-mix(in srgb, var(--teal) 55%, var(--navy)) 60%, var(--navy)); }
-:root[data-theme="dark"] .idcard { background: linear-gradient(135deg, var(--teal) 0%, color-mix(in srgb, var(--teal) 55%, var(--navy)) 55%, var(--navy) 100%); box-shadow: 0 14px 34px rgba(0,0,0,.35); }
-:root[data-theme="dark"] .chip-btn.active, :root[data-theme="dark"] .steps .st.on i { color: #fff; }

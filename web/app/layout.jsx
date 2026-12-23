@@ -11,7 +11,7 @@ export const metadata = {
 export const viewport = { width: 'device-width', initialScale: 1 };
 
 // Set the theme before first paint so there is no flash.
-const themeInit = `(function(){try{var t=localStorage.getItem('arundhati-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t;localStorage.removeItem('arundhati-accent');}catch(e){}})();`;
+const themeInit = `(function(){try{var t=localStorage.getItem('arundhati-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=t;var a=localStorage.getItem('arundhati-accent');if(a)document.documentElement.style.setProperty('--primary',a);}catch(e){}})();`;
 
 export default function RootLayout({ children }) {
   return (

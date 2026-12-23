@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import ERP from '@/lib/erp';
 import { useErp } from '@/lib/ErpProvider';
 import { Icon } from '@/components/Icon';
-import { toggleTheme, isDark, clearSavedAccent } from '@/lib/theme';
+import { toggleTheme, isDark, ACCENTS, DEFAULT_ACCENT, getAccent, applyAccent } from '@/lib/theme';
 
 export default function LoginPage() {
   useErp();
@@ -17,15 +17,26 @@ export default function LoginPage() {
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const [okName, setOkName] = useState('');
+  const [accentOpen, setAccentOpen] = useState(false);
+  const [accent, setAccent] = useState(DEFAULT_ACCENT);
   const formRef = useRef(null);
   const busyRef = useRef(false);
 
   useEffect(() => {
     setDark(isDark());
-    clearSavedAccent();
+    setAccent(getAccent());
     const u = ERP.auth.current();
     if (u) router.replace(ERP.auth.homeFor(u.role));
   }, [router]);
+
+  useEffect(() => {
+    const close = (e) => { if (!e.target.closest?.('.accent-switch')) setAccentOpen(false); };
+    document.addEventListener('click', close);
+    return () => document.removeEventListener('click', close);
+  }, []);
+
+  const pickAccent = (hex) => { applyAccent(hex); setAccent(hex); };
+  const resetAccent = () => { applyAccent(''); setAccent(DEFAULT_ACCENT); };
 
   const shake = () => {
     const f = formRef.current; if (!f) return;
@@ -51,6 +62,24 @@ export default function LoginPage() {
         <button className="icon-btn" aria-label="Toggle theme" onClick={() => setDark(toggleTheme() === 'dark')}>
           <Icon name={dark ? 'sun' : 'moon'} />
         </button>
+        <div className="accent-switch">
+          <button className="icon-btn accent-dot" aria-label="Accent colour" onClick={(e) => { e.stopPropagation(); setAccentOpen((v) => !v); }}>
+            <span className="accent-chip" />
+          </button>
+          {accentOpen && (
+            <div className="accent-panel">
+              <div className="accent-head"><b>Accent colour</b><button className="accent-reset" onClick={resetAccent}><Icon name="swap" size={13} /> Reset</button></div>
+              <div className="accent-grid">
+                {ACCENTS.map((c) => (
+                  <button key={c} className={`accent-sw${accent.toLowerCase() === c.toLowerCase() ? ' on' : ''}`} style={{ background: c, color: c }} aria-label={c} title={c} onClick={() => pickAccent(c)}>
+                    {accent.toLowerCase() === c.toLowerCase() ? <Icon name="check" size={16} /> : null}
+                  </button>
+                ))}
+              </div>
+              <div className="accent-hex"><span className="sw" style={{ background: 'var(--primary)' }} /><code>{accent.toUpperCase()}</code><small>HEX</small></div>
+            </div>
+          )}
+        </div>
       </div>
 
       <main className="lg-wrap">
