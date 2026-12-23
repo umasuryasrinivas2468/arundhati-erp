@@ -71,7 +71,7 @@ const call = async (p, { method = 'GET', body, sid } = {}) => {
   let j; try { j = JSON.parse(text); } catch { j = text; }
   return { status: r.status, j, sid: /sid=([^;]*)/.exec(r.headers.get('set-cookie') || '')?.[1] };
 };
-const login = async (username, password) => (await call('/login', { method: 'POST', body: { username, password } })).sid;
+const login = async (username, password, next) => (await call('/login', { method: 'POST', body: { username, password, next } })).sid;
 const put = (sid, changes, ver) => call('/db', { method: 'PUT', sid, body: { changes, ver } });
 const noPw = (db) => db.users.every((u) => !('password' in u));
 let S; const find = (coll, id, k = 'id') => S[coll].find((x) => x[k] === id);
@@ -96,7 +96,17 @@ try {
   assert.ok(!S.users.some((u) => u.course && u.course !== 'MBBS' && u.year === 1)); // paramedical 1st years get no login
   const mb1 = find('users', '2601052001', 'empId');
   assert.deepEqual([mb1.role, mb1.course || 'MBBS', mb1.year, mb1.category, mb1.batch], ['student', 'MBBS', 1, 'A', 'I MBBS (2026–27)']); assert.ok(await pw('2601052001', '2601052001'));
-  assert.ok(await login('AIMS/MLT/2419', 'AIMS/MLT/2419')); assert.ok(await login('2307321001@aims.ac.in', '2307321001'));
+  
+  step = 'default password must be replaced';
+  const first = (body) => call('/login', { method: 'POST', body: { username: 'AIMS/MLT/2419', password: 'AIMS/MLT/2419', ...body } });
+  r = await first(); assert.deepEqual([r.status, r.j.mustChange, r.sid], [403, true, undefined]);
+  for (const next of ['short', 'AIMS/MLT/2419', 'nocapital#123', 'NoNumber#', 'NoSpecial123', '', null, 12]) {
+    r = await first({ next }); assert.deepEqual([r.status, r.j.mustChange, r.sid], [400, true, undefined], String(next));
+  }
+  assert.equal((await first({ password: 'wrong', next: 'GoodPass#1' })).status, 401); assert.ok(await pw('AIMS/MLT/2419', 'AIMS/MLT/2419')); // nothing changed so far
+  r = await first({ next: 'GoodPass#1' }); assert.equal(r.status, 200); assert.equal((await call('/db', { sid: r.sid })).status, 200);
+  assert.equal((await first()).status, 401); assert.ok(await login('AIMS/MLT/2419', 'GoodPass#1')); // the old one is dead, the new one just signs in
+  assert.ok(await login('2307321001@aims.ac.in', '2307321001', 'GoodPass#1'));
 
   step = 'faculty view';
   const fac = await login('fac', 'facpw'); assert.ok(fac);
@@ -205,7 +215,8 @@ try {
   assert.equal(find('documents', 'D2'), undefined); assert.equal(find('reviews', 'R1').rating, 5);
   assert.equal((await call('/file?kind=doc&id=D1', { sid: hr })).j, '%PDF-1.4 pan');
   assert.equal((await call('/file?kind=doc&id=D1', { sid: fac })).status, 404);
-  const f2s = await login('fac2', 'newpw');
+  assert.equal(await login('fac2', 'newpw'), undefined); // set by the admin, so temporary
+  const f2s = await login('fac2', 'newpw', 'NewFac2#pw');
   assert.equal((await call('/file?kind=doc&id=D1', { sid: f2s })).j, '%PDF-1.4 pan');
   r = await call('/db', { sid: fac }); assert.deepEqual([r.j.db.reviews, r.j.db.documents], [[], []]);
 
@@ -237,12 +248,13 @@ try {
   await fresh(); assert.equal(find('reviews', 'R1'), undefined); assert.ok(find('users', 'F2', 'empId'));
   await put(hr, { users: { put: [{ ...find('users', 'F2', 'empId'), status: 'resigned' }] } }, null);
   assert.equal((await call('/db', { sid: f2s })).status, 401);
-  assert.equal((await call('/login', { method: 'POST', body: { username: 'fac2', password: 'newpw' } })).status, 403);
+  assert.equal((await call('/login', { method: 'POST', body: { username: 'fac2', password: 'NewFac2#pw' } })).status, 403);
 
   step = 'own password';
-  assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'bad', next: 'newfacpw' } })).status, 400);
-  assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'facpw', next: 'newfacpw' } })).j.ok, true);
-  assert.ok(await login('fac', 'newfacpw'));
+  assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'bad', next: 'NewFac#pw1' } })).status, 400);
+  assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'facpw', next: 'newfacpw' } })).status, 400); // too weak
+  assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'facpw', next: 'NewFac#pw1' } })).j.ok, true);
+  assert.ok(await login('fac', 'NewFac#pw1'));
 
   step = 'deleted import stays deleted';
   r = await call('/db', { sid: adm }); await put(adm, { users: { del: ['2410767001'] } }, r.j.ver);

@@ -284,10 +284,11 @@ const post = (path, data) => fetch(path, { method: 'POST', headers: { 'Content-T
   .then((r) => r.json().catch(() => ({ ok: false, error: `Server error (${r.status})` })));
 const auth = {
   // Resolves to the user; throws with a message to show on failure.
-  async login(username, password) {
+  // next: the new password, when the server answered mustChange (default or temporary password).
+  async login(username, password, next) {
     if (serverMode) {
-      const j = await post('/api/login', { username, password });
-      if (!j.ok) throw new Error(j.error || 'Invalid username or password. Please try again.');
+      const j = await post('/api/login', { username, password, next });
+      if (!j.ok) throw Object.assign(new Error(j.error || 'Invalid username or password. Please try again.'), { mustChange: !!j.mustChange });
       const remote = await serverGet();
       if (!remote) throw new Error('Signed in, but the data could not be loaded. Please try again.');
       adopt(remote); emit();

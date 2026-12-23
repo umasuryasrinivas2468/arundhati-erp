@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import ERP from '@/lib/erp';
+import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
@@ -177,8 +178,8 @@ function Profile({ me }) {
     e.preventDefault(); setErr({ msg: '', field: '' });
     const fail = (msg, field) => { setErr({ msg, field }); toast(msg, 'bad'); };
     if (!cur) return fail('Enter your current password', 'cur');
-    if (next.length < 6) return fail('New password must be at least 6 characters', 'next');
-    if (next === cur) return fail('New password must differ from the current one', 'next');
+    const problem = passwordProblem(next, cur);
+    if (problem) return fail(problem, 'next');
     if (next !== confirm) return fail('Passwords do not match', 'confirm');
     const error = await ERP.auth.changePassword(cur, next);
     if (error) return fail(error, /current/i.test(error) ? 'cur' : 'next');
@@ -215,7 +216,7 @@ function Profile({ me }) {
         </div>
       </div>
       <form className="card" onSubmit={submit} noValidate>
-        <div className="card-head"><div><h3>Change password</h3><p>Use at least 6 characters</p></div></div>
+        <div className="card-head"><div><h3>Change password</h3><p>{PASSWORD_RULES_TEXT}</p></div></div>
         {err.msg ? <div className="form-error"><Icon name="alert" size={16} /><span>{err.msg}</span></div> : null}
         {pwField('Current password', 'cur', cur, setCur, 'current-password')}
         {pwField('New password', 'next', next, setNext, 'new-password')}

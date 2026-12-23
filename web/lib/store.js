@@ -314,8 +314,8 @@ export async function save(next, ver, base) {
       ops.push({ op: 'del', t: 'announcement_audience', v: items.map((a) => a.id) });
       up('announcement_audience', r.audience, 'announcement_id,audience');
     }
-    if (coll === 'users') // a password that comes in with a user (admin sets it, HR creates a login) is hashed, never stored
-      up('user_credentials', items.filter((u) => typeof u.password === 'string' && u.password).map((u) => ({ emp_id: u.empId, password_hash: hashPassword(u.password), must_change: false, changed_at: new Date().toISOString() })), 'emp_id');
+    if (coll === 'users') // a password that comes in with a user (admin sets it, HR creates a login) is hashed, never stored. Someone else chose it, so its owner must replace it at sign-in.
+      up('user_credentials', items.filter((u) => typeof u.password === 'string' && u.password).map((u) => ({ emp_id: u.empId, password_hash: hashPassword(u.password), must_change: true, changed_at: new Date().toISOString() })), 'emp_id');
   }
   if (ch.institution !== undefined) up('settings', [{ key: 'institution', value: ch.institution }], 'key');
   if (ch.rosterImports) up('roster_imports', ch.rosterImports.map((id) => ({ id })), 'id', true);
@@ -328,7 +328,9 @@ export async function save(next, ver, base) {
 export async function findLogin(q, password) {
   const rows = await call('erp_login', { q });
   const hit = rows.find((r) => verifyPassword(password, r.password_hash));
-  return hit ? { empId: hit.emp_id, status: hit.status } : null;
+  if (!hit) return null;
+  const { row } = await call('erp_get', { t: 'user_credentials', id: hit.emp_id }); // erp_login doesn't return must_change
+  return { empId: hit.emp_id, status: hit.status, mustChange: !!row?.must_change };
 }
 export async function checkPassword(empId, password) {
   const { row } = await call('erp_get', { t: 'user_credentials', id: empId });
