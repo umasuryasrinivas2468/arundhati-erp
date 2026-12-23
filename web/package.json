@@ -16,11 +16,11 @@
     "db:load": "node scripts/migrate-to-tables.mjs"
   },
   "dependencies": {
-    "next": "15.1.6",
+    "next": "15.5.31",
     "pg": "^8.23.1",
     "qrcode-generator": "^1.4.4",
-    "react": "19.0.0",
-    "react-dom": "19.0.0",
+    "react": "19.0.9",
+    "react-dom": "19.0.9",
     "xlsx": "0.18.5"
   },
   "devDependencies": {
