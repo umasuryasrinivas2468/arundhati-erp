@@ -31,7 +31,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import nodePath from 'node:path';
-import { applyRosterImports } from '@/lib/students';
+import { applyRosterImports } from '@/lib/rosters';
 import { clMonthLeft } from '@/lib/leaveRules';
 import { passwordProblem } from '@/lib/passwordPolicy';
 import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches } from '@/lib/store';
@@ -58,7 +58,7 @@ const sbBase = () => {
 // fetches only the rows its role needs (loadView) or only the rows a write touches (loadForWrite).
 // save(next, ver, base) writes only what differs from base and returns the new version, or null when someone
 // else wrote since our load (caller retries).
-// Pending one-time roster imports (lib/students.js) are applied on the first request after a boot.
+// Pending one-time roster imports (lib/rosters.js) are applied on the first request after a boot.
 let rosterDone = false;
 async function ensureRoster() {
   if (rosterDone) return;

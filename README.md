@@ -19,8 +19,7 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-Without Supabase env vars the app falls back to seeded **offline mode** (browser
-`localStorage`), so it runs with no backend for local development.
+Without a `DATABASE_URL`, `npm run dev` starts a local test database and uses that.
 
 ## Production (EC2 + Caddy + Supabase)
 

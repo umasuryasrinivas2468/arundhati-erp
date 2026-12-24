@@ -1,7 +1,7 @@
 /* CampusHub AIMS — data + business-logic layer.
  *
  * React/Next data layer:
- *   - seed data comes from ./seed/* ES modules (not window globals)
+ *   - everything comes from the server; this file goes to every visitor, so it holds no accounts or records
  *   - the DB loads ASYNchronously (fetch) instead of a synchronous XHR; call
  *     ERP.ready() once and await it before reading data (the ErpProvider does this)
  *   - save() notifies subscribers so React can re-render (ERP.subscribe)
@@ -10,16 +10,12 @@
  *
  * Backend contract is UNCHANGED: GET /api/db -> { ok, db }, PUT /api/db <- { db }.
  */
-import { ERP_SEED } from './seed/employees';
-import { seedStudentUsers, seedImportedStaff, ROSTER_IMPORTS } from './students';
-import { ERP_ATTENDANCE_SEED } from './seed/attendance-seed';
+import { DEPARTMENTS } from './departments';
 import { clMonthLeft, CL_PER_MONTH } from './leaveRules';
 
-const KEY = 'arundhati-erp-db-v1';
-const SESSION = 'arundhati-erp-session';
+const OLD_KEY = 'arundhati-erp-db-v1'; // where the removed offline mode kept its copy; load() clears it
 
 const INSTITUTION = 'Arundhati Medical College & Hospital';
-const DEPARTMENTS = ERP_SEED.departments;
 
 const LEAVE_TYPES = [
   { code: 'CL', name: 'Casual Leave', quota: 24 },
@@ -70,69 +66,14 @@ function academicYearOf(d = new Date()) {
 }
 const CURRENT_AY = academicYearOf();
 
-// ---------- seed ----------
-function seedUsers() {
-  return [
-    { empId: 'ADM001', username: 'admin', password: 'admin123', role: 'admin', name: 'ERP Administrator', designation: 'ERP Administrator', dept: null, email: '', phone: '', joinDate: '' },
-    ...ERP_SEED.employees.map((e) => ({ email: '', phone: '', joinDate: '', ...e })),
-    ...seedStudents(),
-    ...seedImportedStaff(),
-  ];
-}
-
-const seedStudents = () => seedStudentUsers();
-
-
-const SEED_UPLOAD_ID = 'UP-seed-biometric-oct2026';
-function seedAttendance() {
-  const src = ERP_ATTENDANCE_SEED || [];
-  return src.map((r) => ({ ...r, uploadId: SEED_UPLOAD_ID }));
-}
-function seedUploads(att) {
-  if (!att.length) return [];
-  const dates = att.map((r) => r.date).sort();
-  return [{
-    id: SEED_UPLOAD_ID,
-    fileName: 'AIMS Oct 2026 — Basic Work Duration (Hospital + College).xls',
-    uploadedBy: 'ADM001',
-    at: new Date().toISOString(),
-    rows: att.length,
-    replaced: 0,
-    from: dates[0],
-    to: dates[dates.length - 1],
-  }];
-}
-
-function seed() {
-  const attendance = seedAttendance();
-  return {
-    version: DB_VERSION,
-    institution: INSTITUTION,
-    users: seedUsers(),
-    rosterImports: ROSTER_IMPORTS.map((r) => r.id), // the seed already contains these rosters
-    attendance,
-    uploads: seedUploads(attendance),
-    leaves: [],
-    feePayments: [],
-    reviews: [],
-    documents: [],
-    regularizations: [],
-    announcements: [
-      { id: uid('AN'), title: 'Biometric sync', body: 'October 2026 attendance has been imported from the biometric Basic Work Duration reports. New months upload via Admin → Upload attendance.', by: 'ADM001', at: new Date().toISOString(), audience: ['all'] },
-    ],
-    notifications: [],
-  };
-}
-
 // ---------- persistence ----------
-// Server mode: `base` is the state as last synced with the server. A save sends only diff(base, db),
+// `base` is the state as last synced with the server. A save sends only diff(base, db),
 // which the server applies on top of the LATEST state (app/api/[op]/route.js), so two people editing
 // at once don't overwrite each other. The view refreshes every 30 s and when the tab regains focus.
 const API = (typeof window !== 'undefined' && window.ERP_API_URL) || '/api/db';
 let db = null;
-let serverMode = false;
-let me = null;   // empId of the signed-in user (server mode: from the session cookie)
-let base = null; // last state known to the server (server mode)
+let me = null;   // empId of the signed-in user (from the session cookie)
+let base = null; // last state known to the server
 let ver = null;  // its version
 let gen = 0;     // bumped on sign-in/out, so a reply for an older session is ignored
 let loadPromise = null;
@@ -142,21 +83,15 @@ const listeners = new Set();
 const emit = () => { listeners.forEach((fn) => { try { fn(); } catch (e) {} }); };
 function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-// -> { db, me, ver } (or { same:true }) when signed in, null when signed out (401) or the server errors (5xx),
-// undefined when there's no usable server (network failure, no API).
+// -> { db, me, ver } (or { same:true }) when signed in, null when signed out or the server can't be reached.
 async function serverGet(since) {
   try {
     const res = await fetch(since ? `${API}?since=${encodeURIComponent(since)}` : API, { cache: 'no-store' });
-    if (res.status === 401) return null;
-    // The server is there but failing (database down, deploy, bug): stay in server mode, signed out.
-    // Falling through to offline mode would show demo data and accept the seed passwords in the browser.
-    if (res.status >= 500) return null;
-    if (!res.ok) return undefined;
-    const j = await res.json();
-    return j && j.ok ? j : undefined;
-  } catch (e) { return undefined; }
+    const j = res.ok && await res.json();
+    return j && j.ok ? j : null;
+  } catch (e) { return null; }
 }
-// Signed out in server mode: nothing is loaded until /api/login succeeds.
+// Signed out: nothing is loaded until /api/login succeeds.
 const COLLECTIONS = ['users', 'attendance', 'leaves', 'announcements', 'notifications', 'uploads', 'feePayments', 'reviews', 'documents', 'regularizations'];
 // Older stored states lack the newer collections (HR: reviews, documents, regularizations).
 const withCollections = (d) => { COLLECTIONS.forEach((k) => { if (!Array.isArray(d[k])) d[k] = []; }); return d; };
@@ -211,27 +146,16 @@ function flush() {
 }
 // Pull others' changes; skipped while local changes are unsent (they'd be lost).
 async function refresh(force) {
-  if (!serverMode || !me || pending()) return;
+  if (!me || pending()) return;
   const remote = await serverGet(force ? null : ver);
   if (!remote || remote.same || pending()) return;
   adopt(remote); emit();
 }
-function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) {} }
 
 async function load() {
+  try { localStorage.removeItem(OLD_KEY); } catch (e) {} // nothing is kept in the browser
   const remote = await serverGet();
-  if (remote === undefined) {            // no server reachable -> offline/local mode
-    serverMode = false;
-    try { db = JSON.parse(localStorage.getItem(KEY)); } catch (e) { db = null; }
-    if (!db || db.version !== DB_VERSION) { db = seed(); saveLocal(); }
-    withCollections(db);
-    try { me = sessionStorage.getItem(SESSION); } catch (e) {}
-    return db;
-  }
-  serverMode = true;
-  try { localStorage.removeItem(KEY); } catch (e) {} // never keep server data in the browser
-  if (!remote) { db = emptyDb(); me = null; base = null; return db; }
-  adopt(remote);
+  if (remote) adopt(remote); else db = emptyDb();
   return db;
 }
 
@@ -239,14 +163,13 @@ async function load() {
 function ready() { if (!loadPromise) loadPromise = load(); return loadPromise; }
 const isReady = () => db !== null;
 
-function save() { if (serverMode) flush(); else saveLocal(); emit(); }
-async function reset() { db = seed(); if (serverMode) flush(); else saveLocal(); emit(); return db; }
+function save() { flush(); emit(); }
 
 if (typeof window !== 'undefined') {
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   window.addEventListener('pagehide', () => {
-    const changes = serverMode && base && diff(base, db);
+    const changes = base && diff(base, db);
     if (changes) { try { navigator.sendBeacon?.(API, new Blob([JSON.stringify({ changes, ver })], { type: 'application/json' })); } catch (e) {} }
   });
 }
@@ -281,44 +204,27 @@ const HOME = { admin: '/admin', principal: '/principal', dean: '/dean', hod: '/h
 // Former staff (HR status) can no longer sign in; the server enforces the same rule.
 const FORMER_STATUSES = ['resigned', 'terminated'];
 const post = (path, data) => fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) })
-  .then((r) => r.json().catch(() => ({ ok: false, error: `Server error (${r.status})` })));
+  .then((r) => r.json().catch(() => ({ ok: false, error: `Server error (${r.status})` })), () => ({ ok: false, error: 'Could not reach the server. Check your internet connection and try again.' }));
 const auth = {
   // Resolves to the user; throws with a message to show on failure.
   // next: the new password, when the server answered mustChange (default or temporary password).
   async login(username, password, next) {
-    if (serverMode) {
-      const j = await post('/api/login', { username, password, next });
-      if (!j.ok) throw Object.assign(new Error(j.error || 'Invalid username or password. Please try again.'), { mustChange: !!j.mustChange });
-      const remote = await serverGet();
-      if (!remote) throw new Error('Signed in, but the data could not be loaded. Please try again.');
-      adopt(remote); emit();
-      return users.byEmp(me);
-    }
-    const q = String(username).trim().toLowerCase();
-    const u = db.users.find((x) => x.password === password && (
-      x.username.toLowerCase() === q ||
-      String(x.empId).toLowerCase() === q ||
-      (x.email && x.email.toLowerCase() === q)
-    ));
-    if (!u) throw new Error('Invalid username or password. Please try again.');
-    if (FORMER_STATUSES.includes(u.status)) throw new Error('This account is no longer active. Please contact HR.');
-    me = u.empId;
-    try { sessionStorage.setItem(SESSION, me); } catch (e) {}
-    return u;
+    const j = await post('/api/login', { username, password, next });
+    if (!j.ok) throw Object.assign(new Error(j.error || 'Invalid username or password. Please try again.'), { mustChange: !!j.mustChange });
+    const remote = await serverGet();
+    if (!remote) throw new Error('Signed in, but the data could not be loaded. Please try again.');
+    adopt(remote); emit();
+    return users.byEmp(me);
   },
   current: () => users.byEmp(me),
   logout() {
     me = null;
-    try { sessionStorage.removeItem(SESSION); } catch (e) {}
-    if (serverMode) { flush(); gen++; post('/api/logout'); db = emptyDb(); base = null; emit(); }
+    flush(); gen++; post('/api/logout'); db = emptyDb(); base = null; emit();
   },
   // Resolves to null on success, else an error message.
   async changePassword(current, next) {
-    if (serverMode) { const j = await post('/api/password', { current, next }); return j.ok ? null : j.error || 'Could not change password'; }
-    const u = users.byEmp(me);
-    if (!u || u.password !== current) return 'Current password is incorrect';
-    users.update(me, { password: next });
-    return null;
+    const j = await post('/api/password', { current, next });
+    return j.ok ? null : j.error || 'Could not change password';
   },
   homeFor: (role) => HOME[role] || '/',
 };
@@ -564,7 +470,7 @@ const notifications = {
 
 // ---------- HR: reviews, documents, attendance regularizations ----------
 // Files (document scans, regularization proofs) travel as { name, size, type, dataUrl } and the server
-// moves them to private Storage, keeping { name, size, type, url } in the state (offline mode keeps the dataUrl).
+// moves them to private Storage, keeping { name, size, type, url } in the state.
 const FILE_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
 const MAX_FILE = 5e6;
 function checkFile(f, what) {
@@ -687,22 +593,12 @@ const fees = {
   },
 };
 
-const DEMO = [
-  { role: 'admin', label: 'Admin', username: 'admin', password: 'admin123', empId: 'ADM001' },
-  { role: 'principal', label: 'Principal', username: 'c024', password: 'aims@123', empId: 'C024' },
-  { role: 'dean', label: 'Dean', username: '755', password: 'aims@123', empId: '755' },
-  { role: 'hod', label: 'HOD (Pathology)', username: '817', password: 'aims@123', empId: '817' },
-  { role: 'faculty', label: 'Faculty / Staff', username: '1140', password: 'aims@123', empId: '1140' },
-  { role: 'student', label: 'Student (MBBS)', username: '2501052001', password: '2501052001', empId: '2501052001' },
-];
-
 export const ERP = {
   INSTITUTION, DEPARTMENTS, LEAVE_TYPES, STATUS, LEAVE_STATE, FEE_BY_CATEGORY,
   util: { iso, today, parseISO, daysBetween, workingDays, isSunday, uid },
-  db: () => db, save, reset, ready, isReady, subscribe,
+  db: () => db, save, ready, isReady, subscribe,
   users, auth, attendance, leaves, announcements, notifications, fees, fmt,
   reviews, documents, regularizations, FORMER_STATUSES,
-  DEMO,
 };
 
 export default ERP;
