@@ -92,12 +92,12 @@ export default function DeanPage() {
   const teaching = useTeaching();
   if (!me) return null;
   const sections = [
-    { id: 'dashboard', label: 'Dashboard', title: 'Academic Overview', icon: 'home', render: (u) => <Dashboard me={u} /> },
-    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
-    { id: 'analytics', label: 'Attendance Analytics', icon: 'chart', render: (u) => <AttendanceReport me={u} opts={{ key: 'dn-att', deptSelectable: true, compare: true }} /> },
-    { id: 'leaves', label: 'Leave Overview', icon: 'file', render: (u) => <LeavesSection me={u} /> },
-    { id: 'myleave', label: 'My Leave', icon: 'leave', render: (u) => <MyLeave me={u} /> },
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
+    { id: 'dashboard', ownTitle: true, label: 'Dashboard', title: 'Academic Overview', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
+    { id: 'analytics', group: 'Reports', label: 'Attendance Analytics', icon: 'chart', render: (u) => <AttendanceReport me={u} opts={{ key: 'dn-att', deptSelectable: true, compare: true }} /> },
+    { id: 'leaves', group: 'Reports', label: 'Leave Overview', icon: 'file', render: (u) => <LeavesSection me={u} /> },
+    { id: 'myleave', group: 'My leave', label: 'My Leave', icon: 'leave', render: (u) => <MyLeave me={u} /> },
+    { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

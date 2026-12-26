@@ -80,14 +80,14 @@ export default function PrincipalPage() {
   if (!me) return null;
   const pendingCount = () => ERP.leaves.pendingFor(me).length;
   const sections = [
-    { id: 'dashboard', label: 'Dashboard', title: 'Institution Overview', icon: 'home', render: (u) => <Dashboard me={u} /> },
-    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
-    { id: 'approvals', label: 'Leave Approvals', title: 'Final Leave Approvals', icon: 'check', badge: pendingCount, render: (u) => <ApprovalQueue me={u} /> },
-    { id: 'reports', label: 'Attendance Reports', icon: 'chart', render: (u) => <AttendanceReport me={u} opts={{ key: 'pr-att', deptSelectable: true }} /> },
-    { id: 'leaves', label: 'All Leaves', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'pr-leaves', source: () => ERP.leaves.all(), exportName: 'all_leaves' }} /> },
-    { id: 'directory', label: 'Staff Directory', icon: 'users', render: (u) => <Directory me={u} keyName="pr-dir" /> },
-    { id: 'active-users', label: 'Active Users', icon: 'clock', render: () => <ActiveUsers /> },
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
+    { id: 'dashboard', ownTitle: true, label: 'Dashboard', title: 'Institution Overview', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
+    { id: 'approvals', group: 'Reports & approvals', label: 'Leave Approvals', title: 'Final Leave Approvals', icon: 'check', badge: pendingCount, render: (u) => <ApprovalQueue me={u} /> },
+    { id: 'reports', group: 'Reports & approvals', label: 'Attendance Reports', icon: 'chart', render: (u) => <AttendanceReport me={u} opts={{ key: 'pr-att', deptSelectable: true }} /> },
+    { id: 'leaves', group: 'Reports & approvals', label: 'All Leaves', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'pr-leaves', source: () => ERP.leaves.all(), exportName: 'all_leaves' }} /> },
+    { id: 'directory', group: 'People', label: 'Staff Directory', icon: 'users', render: (u) => <Directory me={u} keyName="pr-dir" /> },
+    { id: 'active-users', group: 'People', label: 'Active Users', icon: 'clock', render: () => <ActiveUsers /> },
+    { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

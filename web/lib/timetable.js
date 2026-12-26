@@ -102,3 +102,20 @@ export function teachingDay(date, t) {
   }
   return [...dated, ...weekly.filter((r) => !covered(r))].sort((a, b) => a.start.localeCompare(b.start) || a.batch_id.localeCompare(b.batch_id) || String(a.section || '').localeCompare(String(b.section || '')));
 }
+
+// ---------- week grid (components/WeekGrid.jsx) ----------
+// Where each class of one day sits: columns are [{ start, end, brk? }], a class takes every column it overlaps by more than
+// a quarter hour (9:15-10:15 stays in the 9 o'clock column), and classes at the same time are stacked in lanes.
+export function gridPlace(items, cols) {
+  const lanes = []; // last column used in each lane
+  const placed = [...items].sort((a, b) => a.start.localeCompare(b.start)).map((item) => {
+    const a = toMin(item.start), b = toMin(item.end);
+    const hit = cols.flatMap((c, i) => (!c.brk && Math.min(b, toMin(c.end)) - Math.max(a, toMin(c.start)) > 15 ? [i] : []));
+    const from = hit.length ? hit[0] : Math.max(0, cols.findIndex((c) => !c.brk && toMin(c.end) > a)), to = hit.length ? hit.at(-1) : from;
+    let lane = lanes.findIndex((last) => last < from);
+    if (lane < 0) lane = lanes.length;
+    lanes[lane] = to;
+    return { ...item, from, to, lane };
+  });
+  return { placed, lanes: Math.max(1, lanes.length) };
+}

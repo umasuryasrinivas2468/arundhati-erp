@@ -329,7 +329,7 @@ function Profile({ me }) {
   return (
     <div className="cols">
       <div className="card">
-        <div className="profile-head"><Avatar name={u.name} size={72} /><div><h2>{u.name}</h2><p className="muted" style={{ margin: '4px 0 8px' }}>{u.designation} · {fmt.deptName(u.dept)}</p><span className="badge badge-accent">{ROLE_LABEL[u.role]}</span></div></div>
+        <div className="profile-head"><Avatar name={u.name} size={64} tile /><div><h2>{u.name}</h2><p className="muted" style={{ margin: '4px 0 8px' }}>{u.designation} · {fmt.deptName(u.dept)}</p><span className="badge badge-accent">{ROLE_LABEL[u.role]}</span></div></div>
         <dl className="kv">
           <dt>Employee ID</dt><dd><code>{u.empId}</code></dd>
           <dt>Department</dt><dd>{fmt.deptName(u.dept)} ({u.dept})</dd>
@@ -557,7 +557,7 @@ function Announcements({ me }) {
   const list = ERP.announcements.forUser(me);
   return (
     <div className="section" style={{ gap: 14 }}>
-      <div className="row" style={{ justifyContent: 'space-between' }}><h2>Announcements</h2><span className="badge badge-muted">{list.length} notice{list.length === 1 ? '' : 's'}</span></div>
+      <p className="muted" style={{ margin: 0 }}>{list.length} notice{list.length === 1 ? '' : 's'}</p>
       <div className="ann-list">
         {list.length ? list.map((a) => <AnnouncementCard key={a.id} a={a} />) : <div className="card"><Empty msg="No announcements yet" iconName="megaphone" /></div>}
       </div>
@@ -573,15 +573,15 @@ export default function FacultyPage() {
   if (!me) return null;
   const pendingCount = () => ERP.leaves.forEmp(me.empId).filter((l) => PENDING.includes(l.status)).length;
   const sections = [
-    { id: 'dashboard', label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
-    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
-    { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: (u) => <Attendance me={u} /> },
-    { id: 'apply', label: 'Apply Leave', icon: 'plus', render: (u) => <Apply me={u} /> },
-    { id: 'leaves', label: 'My Leaves', icon: 'leave', render: (u) => <MyLeaves me={u} />, badge: pendingCount },
-    { id: 'regularization', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
-    ...(myClasses.length ? [{ id: 'my-class', label: 'My Class', icon: 'cap', render: () => <ActiveUsers mine={myClasses} /> }] : []),
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
-    { id: 'profile', label: 'Profile', icon: 'user', render: (u) => <Profile me={u} /> },
+    { id: 'dashboard', ownTitle: true, label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
+    { id: 'attendance', group: 'Attendance & leave', label: 'My Attendance', icon: 'calendar', render: (u) => <Attendance me={u} /> },
+    { id: 'apply', group: 'Attendance & leave', label: 'Apply Leave', icon: 'plus', render: (u) => <Apply me={u} /> },
+    { id: 'leaves', group: 'Attendance & leave', label: 'My Leaves', icon: 'leave', render: (u) => <MyLeaves me={u} />, badge: pendingCount },
+    { id: 'regularization', group: 'Attendance & leave', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
+    ...(myClasses.length ? [{ id: 'my-class', group: 'My class', label: 'My Class', icon: 'cap', render: () => <ActiveUsers mine={myClasses} /> }] : []),
+    { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
+    { id: 'profile', group: 'Updates', label: 'Profile', icon: 'user', render: (u) => <Profile me={u} /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

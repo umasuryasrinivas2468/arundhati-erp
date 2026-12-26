@@ -825,16 +825,16 @@ export default function HrPage() {
   hrMe = me;
   const sections = [
     { id: 'dashboard', label: 'Dashboard', title: 'HR Office', icon: 'home', render: (u) => <Dashboard me={u} /> },
-    { id: 'employees', label: 'Employees', icon: 'users', render: (u) => <Employees me={u} /> },
-    { id: 'performance', label: 'Performance', title: 'Performance Reviews', icon: 'star', render: () => <Performance /> },
-    { id: 'documents', label: 'Documents', icon: 'file', render: () => <Documents /> },
-    { id: 'attendance', label: 'Attendance', title: 'Daily Attendance', icon: 'calendar', render: () => <Attendance /> },
-    { id: 'punches', label: 'Devices & Logs', title: 'Biometric Devices & Logs', icon: 'clock', render: () => <Punches /> },
-    { id: 'regularizations', label: 'Regularizations', title: 'Attendance Regularizations', icon: 'clipboard', badge: () => ERP.regularizations.pending().length, render: (u) => <Regularizations me={u} /> },
-    { id: 'leave-balances', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
-    { id: 'approved-leaves', label: 'Approved Leaves', title: 'Approved Leaves (for pay calculation)', icon: 'check', render: () => <ApprovedLeaves /> },
-    { id: 'leave-report', label: 'Monthly Leave Report', icon: 'report', render: () => <MonthlyLeaveReport /> },
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
+    { id: 'employees', group: 'Employees', label: 'Employees', icon: 'users', render: (u) => <Employees me={u} /> },
+    { id: 'performance', group: 'Employees', label: 'Performance', title: 'Performance Reviews', icon: 'star', render: () => <Performance /> },
+    { id: 'documents', group: 'Employees', label: 'Documents', icon: 'file', render: () => <Documents /> },
+    { id: 'attendance', group: 'Attendance', label: 'Attendance', title: 'Daily Attendance', icon: 'calendar', render: () => <Attendance /> },
+    { id: 'punches', group: 'Attendance', label: 'Devices & Logs', title: 'Biometric Devices & Logs', icon: 'clock', render: () => <Punches /> },
+    { id: 'regularizations', group: 'Attendance', label: 'Regularizations', title: 'Attendance Regularizations', icon: 'clipboard', badge: () => ERP.regularizations.pending().length, render: (u) => <Regularizations me={u} /> },
+    { id: 'leave-balances', group: 'Leave', label: 'Leave Balances', icon: 'leave', render: () => <LeaveBalances /> },
+    { id: 'approved-leaves', group: 'Leave', label: 'Approved Leaves', title: 'Approved Leaves (for pay calculation)', icon: 'check', render: () => <ApprovedLeaves /> },
+    { id: 'leave-report', group: 'Leave', label: 'Monthly Leave Report', icon: 'report', render: () => <MonthlyLeaveReport /> },
+    { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

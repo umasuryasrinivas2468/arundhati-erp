@@ -18,11 +18,10 @@ export function toggleTheme() {
 
 // ---------- accent colour ----------
 const ACCENT_KEY = 'arundhati-accent';
-// Default accent — Slate Grey (matches the CampusHub AIMS look).
-export const DEFAULT_ACCENT = '#475569';
+export const DEFAULT_ACCENT = '#E05252'; // same as --primary in globals.css
 // Preset palette — exact codes chosen by the user.
 export const ACCENTS = [
-  '#475569', // Slate Grey (default)
+  '#475569', // Slate Grey
   '#D97706', // Amber Orange
   '#0D9488', // Teal
   '#2563EB', // Blue
@@ -31,7 +30,7 @@ export const ACCENTS = [
   '#C2185B', // Rose Pink
   '#E11D74', // Hot Pink
   '#059669', // Emerald Green
-  '#E05252', // Coral Red
+  '#E05252', // Coral Red (default)
 ];
 
 export function getAccent() {

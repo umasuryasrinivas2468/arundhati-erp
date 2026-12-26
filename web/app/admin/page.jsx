@@ -795,16 +795,16 @@ export default function AdminPage() {
   const me = useRequireRole(['admin']);
   if (!me) return null;
   const sections = [
-    { id: 'dashboard', label: 'Dashboard', title: 'Admin dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
-    { id: 'upload', label: 'Upload Attendance', icon: 'upload', render: (u) => <Upload me={u} />, badge: () => (uploadPending ? 1 : 0) },
-    { id: 'punches', label: 'Devices & Logs', title: 'Biometric Devices & Logs', icon: 'clock', render: () => <Punches /> },
-    { id: 'history', label: 'Upload History', icon: 'excel', render: () => <History /> },
-    { id: 'records', label: 'Attendance Records', icon: 'calendar', render: () => <Records /> },
-    { id: 'staff', label: 'Staff Directory', icon: 'users', render: (u) => <Staff me={u} /> },
-    { id: 'students', label: 'Students', icon: 'cap', render: () => <Students /> },
-    { id: 'active-users', label: 'Active Users', icon: 'clock', render: () => <ActiveUsers /> },
-    { id: 'coordinators', label: 'Class Coordinators', icon: 'user', render: () => <Coordinators /> },
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
+    { id: 'dashboard', ownTitle: true, label: 'Dashboard', title: 'Admin dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    { id: 'upload', group: 'Attendance', label: 'Upload Attendance', icon: 'upload', render: (u) => <Upload me={u} />, badge: () => (uploadPending ? 1 : 0) },
+    { id: 'punches', group: 'Attendance', label: 'Devices & Logs', title: 'Biometric Devices & Logs', icon: 'clock', render: () => <Punches /> },
+    { id: 'history', group: 'Attendance', label: 'Upload History', icon: 'excel', render: () => <History /> },
+    { id: 'records', group: 'Attendance', label: 'Attendance Records', icon: 'calendar', render: () => <Records /> },
+    { id: 'staff', group: 'People', label: 'Staff Directory', icon: 'users', render: (u) => <Staff me={u} /> },
+    { id: 'students', group: 'People', label: 'Students', icon: 'cap', render: () => <Students /> },
+    { id: 'active-users', group: 'People', label: 'Active Users', icon: 'clock', render: () => <ActiveUsers /> },
+    { id: 'coordinators', group: 'People', label: 'Class Coordinators', icon: 'user', render: () => <Coordinators /> },
+    { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} canPost /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

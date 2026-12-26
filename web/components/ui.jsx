@@ -38,10 +38,9 @@ export function AnnouncementCard({ a, onDelete = null }) {
   );
 }
 
-export function Avatar({ name, size = 36 }) {
-  let h = 0; for (const c of name || '') h = (h * 31 + c.charCodeAt(0)) % 360;
+export function Avatar({ name, size = 36, tile = false }) {
   return (
-    <span className="avatar" style={{ '--av': h, width: size, height: size, fontSize: Math.round(size * 0.38) }}>
+    <span className={`avatar${tile ? ' tile' : ''}`} style={{ width: size, height: size, fontSize: Math.round(size * 0.38) }}>
       {ERP.fmt.initials(name || '')}
     </span>
   );
@@ -85,11 +84,10 @@ export function Empty({ msg, iconName = 'file' }) {
 }
 
 /* "Coming soon" placeholder for modules that are not built yet. */
-export function ComingSoon({ name, note, iconName = 'rocket', children }) {
+export function ComingSoon({ note, iconName = 'rocket', children }) {
   return (
     <div className="coming-soon">
-      <span className="cs-mark"><Icon name={iconName} size={30} /></span>
-      <h2 className="cs-title">{name}</h2>
+      <span className="cs-mark"><Icon name={iconName} size={24} /></span>
       <span className="cs-pill">Coming soon</span>
       <p className="cs-note">{note || 'This feature is under development and will be available soon.'}</p>
       {children}

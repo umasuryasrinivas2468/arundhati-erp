@@ -97,13 +97,12 @@ export default function LoginPage() {
       </div>
 
       <main className="lg-wrap">
-        <header className="lg-head">
-          <span className="lg-mark"><Icon name="home" size={26} /></span>
-          <h1 className="lg-title">CampusHub AIMS</h1>
-          <p className="lg-sub">{mustChange ? 'Set a new password to continue' : 'Sign in to your portal'}</p>
-        </header>
-
         <form className="lg-card" ref={formRef} onSubmit={onSubmit} noValidate autoComplete="on">
+          <header className="lg-head">
+            <span className="lg-brand"><span className="lg-mark"><Icon name="home" size={18} /></span> CampusHub AIMS</span>
+            <h1 className="lg-title">{mustChange ? 'New password' : 'Welcome back'}</h1>
+            <p className="lg-sub">{mustChange ? 'Set a new password to continue.' : 'Sign in with your college credentials.'}</p>
+          </header>
           {error && <div className="lg-err" role="alert"><Icon name="alert" size={16} /><span>{error}</span></div>}
           {info && !error && <div className="lg-info"><Icon name="alert" size={16} /><span>{info}</span></div>}
           {mustChange ? <>
@@ -129,12 +128,14 @@ export default function LoginPage() {
           </> : <>
           <label className="field">
             <span>Username</span>
-            <input name="username" autoComplete="username" placeholder="Roll number, email or username" value={username}
-              onChange={(e) => { setUsername(e.target.value); setError(''); setInfo(''); }} required />
+            <div className="lg-in"><Icon name="user" size={18} />
+              <input name="username" autoComplete="username" placeholder="Roll number, email or username" value={username}
+                onChange={(e) => { setUsername(e.target.value); setError(''); setInfo(''); }} required />
+            </div>
           </label>
           <label className="field">
             <span>Password</span>
-            <div className="pw-wrap">
+            <div className="pw-wrap lg-in"><Icon name="lock" size={18} />
               <input name="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" placeholder="Password"
                 value={password} onChange={(e) => { setPassword(e.target.value); setError(''); setInfo(''); }} required />
               <button type="button" className="pw-toggle" aria-label={showPw ? 'Hide password' : 'Show password'} onClick={() => setShowPw((v) => !v)}>
@@ -149,11 +150,10 @@ export default function LoginPage() {
           </div>
           </>}
           <button className="btn btn-primary btn-block lg-submit" type="submit" disabled={busy}>
-            {okName ? <><Icon name="check" size={16} /> Welcome, {okName}</> : busy ? <><span className="spin" /> {mustChange ? 'Saving…' : 'Signing in…'}</> : mustChange ? 'Save and continue' : 'Sign In'}
+            {okName ? <><Icon name="check" size={16} /> Welcome, {okName}</> : busy ? <><span className="spin" /> {mustChange ? 'Saving…' : 'Signing in…'}</> : <>{mustChange ? 'Save and continue' : 'Continue'} <span aria-hidden="true">→</span></>}
           </button>
+          <p className="lg-note">Facing an issue? Contact <a href="mailto:23r21a66h5@mlrit.ac.in">23r21a66h5@mlrit.ac.in</a></p>
         </form>
-
-        <p className="lg-note">Facing an issue? Contact <a href="mailto:23r21a66h5@mlrit.ac.in">23r21a66h5@mlrit.ac.in</a></p>
       </main>
     </div>
   );

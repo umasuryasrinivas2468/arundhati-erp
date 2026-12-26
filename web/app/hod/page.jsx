@@ -80,15 +80,15 @@ export default function HodPage() {
   if (!me) return null;
   const pendingCount = () => ERP.leaves.pendingFor(me).length;
   const sections = [
-    { id: 'dashboard', label: 'Dashboard', title: `${F.deptName(me.dept)} · Dashboard`, icon: 'home', render: (u) => <Dashboard me={u} /> },
-    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
-    { id: 'approvals', label: 'Leave Approvals', icon: 'check', badge: pendingCount, render: (u) => <ApprovalQueue me={u} /> },
-    { id: 'attendance', label: 'Department Attendance', icon: 'calendar', render: (u) => <AttendanceReport me={u} opts={{ key: 'hod-att', fixedDept: u.dept }} /> },
-    { id: 'history', label: 'Leave History', title: 'Department Leave History', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'hod-hist', source: () => ERP.leaves.forDept(u.dept), showDept: false, deptFilter: false, exportName: `leaves_${u.dept}` }} /> },
-    { id: 'myleave', label: 'My Leave', icon: 'leave', render: (u) => <MyLeave me={u} /> },
-    { id: 'regularization', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
-    ...(myClasses.length ? [{ id: 'my-class', label: 'My Class', icon: 'cap', render: () => <ActiveUsers mine={myClasses} /> }] : []),
-    { id: 'announcements', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
+    { id: 'dashboard', ownTitle: true, label: 'Dashboard', title: `${F.deptName(me.dept)} · Dashboard`, icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
+    { id: 'approvals', group: 'Department', label: 'Leave Approvals', icon: 'check', badge: pendingCount, render: (u) => <ApprovalQueue me={u} /> },
+    { id: 'attendance', group: 'Department', label: 'Department Attendance', icon: 'calendar', render: (u) => <AttendanceReport me={u} opts={{ key: 'hod-att', fixedDept: u.dept }} /> },
+    { id: 'history', group: 'Department', label: 'Leave History', title: 'Department Leave History', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'hod-hist', source: () => ERP.leaves.forDept(u.dept), showDept: false, deptFilter: false, exportName: `leaves_${u.dept}` }} /> },
+    { id: 'myleave', group: 'My leave', label: 'My Leave', icon: 'leave', render: (u) => <MyLeave me={u} /> },
+    { id: 'regularization', group: 'My leave', label: 'Regularization', title: 'Attendance Regularization', icon: 'clipboard', render: (u) => <MyRegularizations me={u} /> },
+    ...(myClasses.length ? [{ id: 'my-class', group: 'My class', label: 'My Class', icon: 'cap', render: () => <ActiveUsers mine={myClasses} /> }] : []),
+    { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

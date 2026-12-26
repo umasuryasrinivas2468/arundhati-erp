@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, useRef } from 'react';
+import { Fragment, useEffect, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import ERP from '@/lib/erp';
 import { useErp } from '@/lib/ErpProvider';
@@ -64,28 +64,31 @@ export function Shell({ user, sections }) {
     <div className={`app-shell${navOpen ? ' nav-open' : ''}`} ref={rootRef}>
       <aside className="sidebar" id="sidebar">
         <a className="brand" href={ERP.auth.homeFor(user.role)}>
-          <span className="brand-mark"><Icon name="home" size={20} /></span>
+          <span className="brand-mark"><Icon name="home" size={18} /></span>
           <span><b>CampusHub AIMS</b><small className="brand-portal">{PORTAL_LABEL[user.role] || 'Portal'}</small></span>
         </a>
         <nav className="nav">
-          {sections.map((s) => {
+          {sections.map((s, i) => {
             const n = s.badge ? s.badge() : 0;
             return (
-              <a key={s.id} href={s.href || `#${s.id}`} className={active.id === s.id ? 'active' : ''} onClick={() => setNavOpen(false)} {...(s.href ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
+              <Fragment key={s.id}>
+              {s.group && s.group !== sections[i - 1]?.group ? <div className="nav-group">{s.group}</div> : null}
+              <a href={s.href || `#${s.id}`} className={active.id === s.id ? 'active' : ''} onClick={() => setNavOpen(false)} {...(s.href ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
                 <Icon name={s.icon || 'home'} />
                 <span>{s.label}</span>
                 {s.badge && n ? <em className="nav-badge">{n}</em> : null}
               </a>
+              </Fragment>
             );
           })}
         </nav>
         <div className="sidebar-foot">
           <div className="me">
-            <Avatar name={user.name} size={34} />
+            <Avatar name={user.name} size={32} />
             <div><b>{user.name}</b><small>{user.designation}{user.dept ? ` · ${user.dept}` : ''}</small></div>
           </div>
-          <button className="btn btn-ghost btn-block" onClick={() => { ERP.auth.logout(); router.replace('/'); }}>
-            <Icon name="logout" size={16} /> Sign out
+          <button className="icon-btn" aria-label="Sign out" title="Sign out" onClick={() => { ERP.auth.logout(); router.replace('/'); }}>
+            <Icon name="logout" size={18} />
           </button>
         </div>
       </aside>
@@ -95,11 +98,9 @@ export function Shell({ user, sections }) {
       <div className="main">
         <header className="topbar">
           <button className="icon-btn only-mobile" aria-label="Menu" onClick={() => setNavOpen(true)}><Icon name="menu" /></button>
-          <div className="crumbs">
-            <span className={`role-pill role-${user.role}`}>{ROLE_LABEL[user.role]}</span>
-            <h1>{active.title || active.label}</h1>
-          </div>
+          <span className="top-inst">{ERP.INSTITUTION}</span>
           <div className="top-actions">
+            <span className="top-chip">{ROLE_LABEL[user.role]}</span>
             <button className="icon-btn" aria-label="Toggle theme" onClick={() => setDark(toggleTheme() === 'dark')}>
               <Icon name={dark ? 'sun' : 'moon'} />
             </button>
@@ -141,10 +142,12 @@ export function Shell({ user, sections }) {
                 </div>
               )}
             </div>
+            <span className="top-user"><Avatar name={user.name} size={28} /> {user.name.replace(/^(dr|mr|mrs|ms)\.?\s+/i, '').split(' ')[0]}</span>
           </div>
         </header>
         <main className="view">
           <div className="section fade-in" key={active.id}>
+            <h1 className={active.ownTitle ? 'sr-only' : 'page-title'}>{active.title || active.label}</h1>
             {active.render(user)}
           </div>
         </main>

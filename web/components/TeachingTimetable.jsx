@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { KIND, DAYS, iso, parseISO, fmt12, toMin, dayInfo, teachingDay, status, weekStart, addDays } from '@/lib/timetable';
 import { short } from './Timetable';
+import { DateBar, WeekGrid } from './WeekGrid';
 import { Empty } from './ui';
 
 /* Staff timetable (GET /api/teaching). My classes: the dated classes given to this person in the department's schedule.
@@ -25,7 +26,7 @@ export function TeachingTimetable({ data }) {
   const [now, setNow] = useState(() => new Date());
   const [sel, setSel] = useState(() => new Date());
   const [who, setWho] = useState(mineAll.length ? 'mine' : 'dept');
-  const [view, setView] = useState('day');
+  const [view, setView] = useState('week'); // 'day' opens from the calendar button or a day in the grid
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(t); }, []);
 
   const subj = useMemo(() => new Map(data.subjects.map((s) => [s.code, s])), [data]);
@@ -36,19 +37,26 @@ export function TeachingTimetable({ data }) {
   const last = mineAll.at(-1);
   const color = (code) => `var(--${subj.get(code)?.color || 'primary'})`;
   const props = { rowsOf, now, color, cal: data.calendar, who, subj };
+  const gridDays = week.slice(0, 6).map((d) => ({ // Mon-Sat
+    date: d, off: dayInfo(d, data.calendar)?.off ? dayInfo(d, data.calendar).name : null,
+    items: rowsOf(d).map((r) => ({ key: r.key, start: r.start, end: r.end, color: color(r.subject), code: r.batch.split(' (')[0], name: r.topic || subj.get(r.subject)?.name || r.subject,
+      tag: r.section ? `Batch ${r.section}` : KIND[r.kind], foot: r.teachers?.replaceAll('; ', ', '), cancelled: r.cancelled })),
+  }));
+  // hour columns from 9 to the last class of the week, with the 1 o'clock lunch hour
+  const lastHour = Math.max(16, ...gridDays.flatMap((d) => d.items.map((x) => Math.ceil(toMin(x.end) / 60))));
+  const hh = (h) => `${String(h).padStart(2, '0')}:00`;
+  const cols = Array.from({ length: lastHour - 9 }, (_, i) => ({ start: hh(9 + i), end: hh(10 + i), brk: 9 + i === 13, title: 9 + i === 13 ? 'Lunch' : `Period ${i + (9 + i > 13 ? 0 : 1)}` }));
 
   return (
     <div className="section" style={{ gap: 16 }}>
-      <div className="tt-head">
+      <DateBar date={sel} step={view === 'day' ? 'day' : 'week'} onPick={(d) => { setSel(d); setView('day'); }}
+        onStep={(n) => setSel(n ? addDays(sel, n * (view === 'day' ? 1 : 7)) : new Date())} sub={`${short(week[0])} – ${short(week[5])}`}>
         <div className="tt-seg" role="group" aria-label="Whose classes">
           <button className={who === 'mine' ? 'on' : ''} aria-pressed={who === 'mine'} onClick={() => setWho('mine')}>My classes</button>
           <button className={who === 'dept' ? 'on' : ''} aria-pressed={who === 'dept'} onClick={() => setWho('dept')}>Department classes</button>
         </div>
-        <div className="tt-seg" role="group" aria-label="Day or week">
-          <button className={view === 'day' ? 'on' : ''} aria-pressed={view === 'day'} onClick={() => setView('day')}>Day</button>
-          <button className={view === 'week' ? 'on' : ''} aria-pressed={view === 'week'} onClick={() => setView('week')}>Week</button>
-        </div>
-      </div>
+        {view === 'day' ? <button className="btn btn-ghost btn-sm" onClick={() => setView('week')}>Back to week</button> : null}
+      </DateBar>
 
       {who === 'mine' ? (
         <div className="card">
@@ -60,26 +68,24 @@ export function TeachingTimetable({ data }) {
         </div>
       ) : null}
 
-      <div className="card tt-weekcard">
-        <div className="tt-nav">
-          <button className="icon-btn" aria-label="Previous week" onClick={() => setSel(addDays(sel, -7))}>‹</button>
-          <b>{short(week[0])} – {short(week[6])} {week[6].getFullYear()}</b>
-          <button className="icon-btn" aria-label="Next week" onClick={() => setSel(addDays(sel, 7))}>›</button>
-          {iso(sel) !== today ? <button className="btn btn-ghost btn-sm" onClick={() => setSel(new Date())}>Today</button> : null}
-        </div>
-        <div className="tt-strip">
-          {week.map((d) => {
-            const inf = dayInfo(d, data.calendar), n = rowsOf(d).length;
-            return (
-              <button key={iso(d)} className={['tt-day', iso(d) === today ? 'today' : '', iso(d) === iso(sel) ? 'sel' : '', inf?.off ? 'off' : ''].join(' ')} aria-label={`${DAYS[d.getDay()]} ${short(d)}, ${n} ${n === 1 ? 'class' : 'classes'}`} onClick={() => { setSel(d); setView('day'); }}>
-                <small>{DAYS[d.getDay()].slice(0, 3)}</small><b>{d.getDate()}</b>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {view === 'day' ? (
+        <>
+          <div className="card tt-weekcard">
+            <div className="tt-strip">
+              {week.map((d) => {
+                const inf = dayInfo(d, data.calendar);
+                return (
+                  <button key={iso(d)} className={['tt-day', iso(d) === today ? 'today' : '', iso(d) === iso(sel) ? 'sel' : '', inf?.off ? 'off' : ''].join(' ')} onClick={() => setSel(d)}>
+                    <small>{DAYS[d.getDay()].slice(0, 3)}</small><b>{d.getDate()}</b>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <Day date={sel} {...props} />
+        </>
+      ) : <WeekGrid days={gridDays} cols={cols} onDay={(d) => { setSel(d); setView('day'); }} />}
 
-      {(view === 'day' ? [sel] : week.slice(0, 6)).map((d) => <Day key={iso(d)} date={d} {...props} />)}
       {who === 'dept' ? <p className="muted small" style={{ margin: 0 }}>Classes marked “Weekly timetable” come from the yearly timetable; the department&apos;s dated schedule does not say who takes them.</p> : null}
     </div>
   );

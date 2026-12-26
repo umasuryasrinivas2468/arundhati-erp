@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import ERP from '@/lib/erp';
 import { Icon } from './Icon';
 import { Empty } from './ui';
+import { DateBar, WeekGrid } from './WeekGrid';
 import { KIND, DAYS, iso, parseISO, toMin, fmt12, dayInfo, dayRows, nowNext, status, weekStart, addDays } from '@/lib/timetable';
 
 const ABBR = { L: 'Lecture', SGL: 'Small-group learning', SGD: 'Small-group discussion', SDL: 'Self-directed learning', FA: 'Formative assessment',
@@ -31,7 +32,7 @@ export function Timetable() {
   const [err, setErr] = useState('');
   const [now, setNow] = useState(() => new Date());
   const [sel, setSel] = useState(() => new Date());
-  const [view, setView] = useState('day');
+  const [view, setView] = useState('week'); // 'day' opens from the calendar button or a day in the grid
 
   useEffect(() => {
     let live = true;
@@ -57,45 +58,42 @@ export function Timetable() {
 
   const ws = weekStart(sel);
   const week = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
-  const go = (d) => { setSel(d); };
+  const periods = [...tt.periods].sort((a, b) => a.seq - b.seq);
+  const cols = periods.map((x) => ({ start: x.start_t, end: x.end_t, brk: x.is_break, title: x.is_break ? x.label || 'Break' : `Period ${periods.filter((y) => !y.is_break && y.seq <= x.seq).length}` }));
+  const gridDays = week.slice(0, 6).map((d) => ({ // Mon-Sat
+    date: d, off: dayInfo(d, cal)?.off ? dayInfo(d, cal).name : null,
+    items: dayRows(d, tt).filter((r) => !r.covered && r.slot).map((r) => ({ key: r.period.id, start: r.start, end: r.end, color: color(r.slot.subject), code: r.slot.subject, name: label(r.slot),
+      tag: [r.slot.kind === 'L' ? '' : KIND[r.slot.kind], r.slot.room].filter(Boolean).join(' · '), foot: r.slot.faculty, cancelled: r.slot.cancelled })),
+  }));
 
   return (
     <div className="section" style={{ gap: 16 }}>
-      <div className="tt-head">
-        <div>
-          <b>{tt.batch.label}</b>
-          <span className="muted">{tt.batch.phase ? ` · ${tt.batch.phase}` : ''}{tt.section ? ` · Practical batch ${tt.section.name} (roll ${tt.section.from}–${tt.section.to})` : ''}{(tt.groups || (tt.group ? [tt.group] : [])).map((g) => ` · Clinical group ${g.name} (roll ${g.from}–${g.to})`).join('')}</span>
+      <DateBar date={sel} step={view === 'day' ? 'day' : 'week'} onPick={(d) => { setSel(d); setView('day'); }}
+        onStep={(n) => setSel(n ? addDays(sel, n * (view === 'day' ? 1 : 7)) : new Date())}
+        sub={<>{tt.batch.label}{tt.batch.phase ? ` · ${tt.batch.phase}` : ''}{tt.section ? ` · Practical batch ${tt.section.name} (roll ${tt.section.from}–${tt.section.to})` : ''}{(tt.groups || (tt.group ? [tt.group] : [])).map((g) => ` · Clinical group ${g.name} (roll ${g.from}–${g.to})`).join('')}</>}>
+        {view === 'day' ? <button className="btn btn-ghost btn-sm" onClick={() => setView('week')}>Back to week</button> : null}
+      </DateBar>
+
+      {view === 'day' ? (
+        <div className="card tt-weekcard">
+          <div className="tt-strip">
+            {week.map((d) => {
+              const inf = dayInfo(d, cal);
+              const cls = ['tt-day', iso(d) === iso(now) ? 'today' : '', iso(d) === iso(sel) ? 'sel' : '', inf?.off ? 'off' : ''].join(' ');
+              return (
+                <button key={iso(d)} className={cls} onClick={() => setSel(d)} title={inf?.name || ''}>
+                  {inf && !inf.off ? <i className="dot ev" /> : inf?.off && inf.kind !== 'sunday' ? <i className="dot" /> : null}
+                  <small>{DAYS[d.getDay()].slice(0, 3)}</small><b>{d.getDate()}</b>
+                </button>
+              );
+            })}
+          </div>
         </div>
-        <div className="tt-seg">
-          <button className={view === 'day' ? 'on' : ''} onClick={() => setView('day')}>Day</button>
-          <button className={view === 'week' ? 'on' : ''} onClick={() => setView('week')}>Week</button>
-        </div>
-      </div>
+      ) : null}
+
+      {view === 'day' ? <DayView date={sel} tt={tt} now={now} label={label} color={color} cal={cal} /> : <WeekGrid days={gridDays} cols={cols} onDay={(d) => { setSel(d); setView('day'); }} />}
 
       <NowCard tt={tt} now={now} label={label} name={name} cal={cal} />
-
-      <div className="card tt-weekcard">
-        <div className="tt-nav">
-          <button className="icon-btn" aria-label="Previous week" onClick={() => go(addDays(sel, -7))}>‹</button>
-          <b>{short(week[0])} – {short(week[6])} {week[6].getFullYear()}</b>
-          <button className="icon-btn" aria-label="Next week" onClick={() => go(addDays(sel, 7))}>›</button>
-          {iso(weekStart(now)) !== iso(ws) || iso(sel) !== iso(now) ? <button className="btn btn-ghost btn-sm" onClick={() => go(new Date())}>Today</button> : null}
-        </div>
-        <div className="tt-strip">
-          {week.map((d) => {
-            const inf = dayInfo(d, cal);
-            const cls = ['tt-day', iso(d) === iso(now) ? 'today' : '', iso(d) === iso(sel) ? 'sel' : '', inf?.off ? 'off' : ''].join(' ');
-            return (
-              <button key={iso(d)} className={cls} onClick={() => { setSel(d); setView('day'); }} title={inf?.name || ''}>
-                {inf && !inf.off ? <i className="dot ev" /> : inf?.off && inf.kind !== 'sunday' ? <i className="dot" /> : null}
-                <small>{DAYS[d.getDay()].slice(0, 3)}</small><b>{d.getDate()}</b>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {view === 'day' ? <DayView date={sel} tt={tt} now={now} label={label} color={color} cal={cal} /> : <WeekView week={week} tt={tt} now={now} label={label} color={color} name={name} cal={cal} />}
 
       <div className="tt-two">
         <Calendar cal={cal} now={now} />
@@ -224,44 +222,6 @@ function DayView({ date, tt, now, label, color, cal }) {
         </div>
       </div>
     </>
-  );
-}
-
-function WeekView({ week, tt, now, label, color, cal }) {
-  const days = week.slice(0, 6); // Mon-Sat
-  const per = days.map((d) => ({ d, inf: dayInfo(d, cal), rows: dayRows(d, tt) }));
-  const periods = [...tt.periods].sort((a, b) => a.seq - b.seq);
-  return (
-    <div className="card">
-      <div className="card-head"><div><h3>Week view</h3><p>{short(week[0])} – {short(week[5])}</p></div></div>
-      <div className="tt-gridwrap">
-        <table className="tt-grid">
-          <thead><tr><th />{days.map((d) => <th key={iso(d)} className={iso(d) === iso(now) ? 'today' : ''}>{DAYS[d.getDay()].slice(0, 3)}<small>{short(d)}</small></th>)}</tr></thead>
-          <tbody>
-            {periods.map((p, i) => {
-              const head = <td className="rowh"><b>{fmt12(p.start_t)}</b>{fmt12(p.end_t)}</td>;
-              if (p.is_break) return <tr key={p.id}>{head}<td className="brk" colSpan={6}>{p.label || 'Break'}</td></tr>;
-              return (
-                <tr key={p.id}>{head}
-                  {per.map(({ d, inf, rows }) => {
-                    if (inf?.off) return <td key={iso(d)} className="off">{i === 0 ? inf.name : ''}</td>;
-                    const r = rows[i];
-                    if (r.covered) return null;
-                    if (!r.slot) return <td key={iso(d)} className="empty" rowSpan={r.span} />;
-                    const live = status(r, d, now) === 'now';
-                    return (
-                      <td key={iso(d)} rowSpan={r.span} className={`${live ? 'now' : ''}${r.slot.cancelled ? ' cancel' : ''}`} style={{ '--c': color(r.slot.subject) }}>
-                        <b>{label(r.slot)}</b><small>{KIND[r.slot.kind]}{r.span > 1 ? ` · ${fmt12(r.start)}–${fmt12(r.end)}` : ''}</small>
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }
 

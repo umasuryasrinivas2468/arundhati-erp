@@ -42,3 +42,12 @@ assert.equal(dayRows(parseISO('2026-12-03'), cl)[1].slot.title, 'General Medicin
 assert.equal(dayRows(parseISO('2026-12-17'), cl)[1].slot.title, 'OBGY');
 assert.equal(dayRows(parseISO('2026-12-17'), cl)[1].end, '13:00:00');
 console.log('timetable rules OK');
+
+// week grid placement
+{
+  const { gridPlace } = await import('../lib/timetable.js'), assert = (await import('node:assert/strict')).default;
+  const cols = [['09:00', '10:00'], ['10:00', '11:00'], ['11:00', '12:00'], ['12:00', '13:00'], ['13:00', '14:00', true], ['14:00', '15:00']].map(([start, end, brk]) => ({ start, end, brk }));
+  const at = (l) => gridPlace(l.map(([start, end]) => ({ start, end })), cols).placed.map((x) => [x.from, x.to, x.lane]);
+  assert.deepEqual(at([['09:15', '10:15'], ['10:15', '13:15'], ['10:15', '11:15'], ['14:00', '16:00']]), [[0, 0, 0], [1, 3, 0], [1, 1, 1], [5, 5, 0]]);
+  console.log('week grid OK');
+}
