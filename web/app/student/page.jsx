@@ -1,17 +1,17 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
-import qrcode from 'qrcode-generator';
+import { useEffect, useState } from 'react';
 import ERP from '@/lib/erp';
 import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell } from '@/components/Shell';
+import { openProfile } from '@/components/ProfilePanel';
 import { Icon } from '@/components/Icon';
 import { Stat, Empty, Avatar, ComingSoon, AnnouncementCard } from '@/components/ui';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { DataTable } from '@/components/DataTable';
 import { Timetable, fetchTimetable } from '@/components/Timetable';
 import { openModal } from '@/components/Modal';
-import { MyCoordinator } from '@/components/Coordinators';
+import { MyCoordinator, useCoordinator } from '@/components/Coordinators';
 import { toast } from '@/components/Toast';
 import { FULL_MONTHS, monthRange } from '@/lib/dates';
 import { DAYS, KIND, addDays, dayInfo, dayRows, fmt12, toMin } from '@/lib/timetable';
@@ -23,58 +23,6 @@ const nameOf = (empId) => ERP.users.byEmp(empId)?.name || empId;
 
 const now = new Date();
 const LMS_URL = 'https://lms.aims.ac.in/';
-
-// ---------- QR + student ID card ----------
-const studentQrText = (u) => [
-  'Arundhati Institute of Medical Sciences',
-  `Name: ${u.name}`,
-  `Roll No: ${u.rollNo}`,
-  `Programme: ${u.designation}`,
-  `Batch: ${u.batch}`,
-  `Year: ${u.year}`,
-  `Email: ${u.email}`,
-].join('\n');
-
-function IdCard({ u }) {
-  const qr = useMemo(() => {
-    try {
-      const q = qrcode(0, 'M');
-      q.addData(studentQrText(u));
-      q.make();
-      return q.createSvgTag({ scalable: true, margin: 0 });
-    } catch (e) { return ''; }
-  }, [u]);
-
-  return (
-    <div className="idcard">
-      <div className="idcard-top">
-        <span className="idcard-mark"><Icon name="cross" size={18} /></span>
-        <div className="idcard-inst"><b>Arundhati Institute of Medical Sciences</b><small>Student Identity</small></div>
-      </div>
-      <div className="idcard-body">
-        <Avatar name={u.name} size={60} />
-        <div className="idcard-id">
-          <h3>{u.name}</h3>
-          <span className="idcard-prog">{u.designation}</span>
-        </div>
-      </div>
-      <dl className="idcard-grid">
-        <div><dt>Roll No.</dt><dd>{u.rollNo}</dd></div>
-        <div><dt>Batch</dt><dd>{u.batch}</dd></div>
-        <div><dt>Email</dt><dd className="trunc" title={u.email}>{u.email}</dd></div>
-        <div><dt>Year</dt><dd>Year {u.year}</dd></div>
-      </dl>
-      <div className="idcard-foot">
-        <div className="idcard-foottext"><b>{ERP.INSTITUTION}</b>Scan the QR for student details</div>
-        {qr
-          ? <div className="idcard-qr" title="Scan for student details" aria-label="QR code of student details" dangerouslySetInnerHTML={{ __html: qr }} />
-          : <span className="idcard-barcode" aria-hidden="true" />}
-      </div>
-    </div>
-  );
-}
-
-const openIdCard = (u) => openModal({ title: 'ID card', body: <IdCard u={u} />, actions: [{ label: 'Close', tone: 'ghost' }] });
 
 // ================= DASHBOARD =================
 // The next class (or the one running now) and what follows it that day.
@@ -100,7 +48,7 @@ function DayCard() {
 
   return (
     <div className="card sd-day">
-      <div className="card-head" style={{ margin: 0 }}><h3>{DAYS[day.getDay()]}<span>{day.getDate()} {FULL_MONTHS[day.getMonth()]}</span></h3><a className="link-more" href="#timetable">Full timetable ›</a></div>
+      <div className="card-head" style={{ margin: 0 }}><h3>{DAYS[day.getDay()]}<span>{day.getDate()} {FULL_MONTHS[day.getMonth()]}</span></h3><a className="link-more" href="#timetable">Full timetable <Icon name="right" size={16} /></a></div>
       {!tt ? <p className="muted">Loading your timetable…</p> : !first ? <Empty msg="Your classes will appear here once the college publishes your timetable." iconName="calendar" /> : (
         <>
           <div className="sd-next">
@@ -121,11 +69,12 @@ function DayCard() {
 
 function Dashboard({ me }) {
   useErp();
+  const coordinator = useCoordinator();
   const [from, to] = monthRange(now.getFullYear(), now.getMonth());
   const s = ERP.attendance.summaryFor(me.empId, from, to);
   const total = ERP.attendance.forEmp(me.empId).length;
   const anns = ERP.announcements.forUser(me).slice(0, 4);
-  const ringColor = `var(${s.percent >= 85 ? '--ok' : s.percent >= 75 ? '--warn' : '--bad'})`;
+  const base = s.total - s.L, short = Math.ceil(3 * base - 4 * (s.P + s.OD + s.HD / 2)); // full days present in a row that bring it back to 75%
 
   return (
     <>
@@ -136,20 +85,23 @@ function Dashboard({ me }) {
             <div><dt>Roll number</dt><dd>{me.rollNo}</dd></div>
             <div><dt>Batch</dt><dd>{me.batch}</dd></div>
           </dl>
-          <div className="sd-line"><span className="sd-lab">Spot an error?</span><div>Contact <MyCoordinator /> or the ERP administrator.</div></div>
-          <button className="btn btn-ghost btn-block" onClick={() => openIdCard(me)}><Icon name="id" size={16} /> Open ID card</button>
+          <div className="sd-line"><span className="sd-lab">Your class coordinator</span><div className="sd-mentor"><Icon name="user" size={16} /> {coordinator || <span className="muted">Not assigned yet</span>}</div></div>
+          <button className="btn btn-ghost btn-block" onClick={openProfile}><Icon name="id" size={16} /> Open ID card</button>
         </div>
         <DayCard />
       </div>
 
       <div className="sd-mid">
         <div className="card">
-          <div className="card-head"><h3>Attendance</h3><a className="link-more" href="#attendance">Full view ›</a></div>
+          <div className="card-head"><h3>Attendance</h3><a className="link-more" href="#attendance">Full view <Icon name="right" size={16} /></a></div>
           <div className="sd-att">
-            <div className="st-ring" style={{ '--p': s.total ? Math.min(100, s.percent) : 0, '--rc': ringColor }}><div className="st-ring-in"><b>{s.total ? `${s.percent}%` : '—'}</b></div></div>
+            <div className="ring">
+              <svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="34" /><circle cx="40" cy="40" r="34" pathLength="100" className={s.percent < 75 ? 'low' : ''} strokeDasharray={`${s.total ? Math.min(100, s.percent) : 0} 200`} /></svg>
+              <b>{s.total ? `${s.percent}%` : '—'}</b>
+            </div>
             <div>
-              <span className={`badge badge-${!s.total ? 'muted' : s.percent < 75 ? 'warn' : 'ok'}`}>{!s.total ? 'No records yet' : s.percent < 75 ? 'Below 75%' : 'On track'}</span>
-              <p>{s.total ? 'A minimum of 75% is required to sit for university exams.' : 'No attendance has been uploaded for your batch yet. A minimum of 75% is required to sit for university exams.'}</p>
+              <span className={`badge badge-dot badge-${!s.total ? 'muted' : s.percent < 75 ? 'warn' : 'ok'}`}>{!s.total ? 'No records yet' : s.percent < 75 ? 'Below 75%' : 'On track'}</span>
+              <p>{s.total && short > 0 ? `Attend the next ${short} day${short === 1 ? '' : 's'} to get back to 75%.` : s.total ? 'A minimum of 75% is required to sit for university exams.' : 'No attendance has been uploaded for your batch yet. A minimum of 75% is required to sit for university exams.'}</p>
             </div>
           </div>
           <dl className="sd-facts">
@@ -166,19 +118,19 @@ function Dashboard({ me }) {
           <div className="card">
             <div className="card-head"><h3>Quick actions</h3></div>
             <div className="qa-grid">
-              <a className="qa" href="#courses"><Icon name="cap" /><b>Courses</b></a>
-              <a className="qa" href={LMS_URL} target="_blank" rel="noopener noreferrer"><Icon name="file" /><b>LMS</b></a>
-              <a className="qa soon" href="#fees"><Icon name="wallet" /><b>Fees Payment</b></a>
-              <a className="qa soon" href="#hostel"><Icon name="bed" /><b>Hostel</b></a>
-              <a className="qa" href="#transport"><Icon name="bus" /><b>Transport</b></a>
-              <a className="qa" href="#profile"><Icon name="user" /><b>Profile</b></a>
+              <a className="qa" href="#courses"><Icon name="book" /><b>Courses</b><Icon name="right" size={16} /></a>
+              <a className="qa" href={LMS_URL} target="_blank" rel="noopener noreferrer"><Icon name="folder" /><b>LMS</b><Icon name="right" size={16} /></a>
+              <a className="qa soon" href="#fees"><Icon name="rupee" /><b>Fees Payment</b><small>Soon</small></a>
+              <a className="qa soon" href="#hostel"><Icon name="bed" /><b>Hostel</b><small>Soon</small></a>
+              <a className="qa" href="#transport"><Icon name="bus" /><b>Transport</b><Icon name="right" size={16} /></a>
+              <a className="qa" href="#profile"><Icon name="user" /><b>Profile</b><Icon name="right" size={16} /></a>
             </div>
           </div>
           <div className="card">
-            <div className="card-head"><h3>Campus feed</h3><a className="link-more" href="#announcements">All announcements ›</a></div>
+            <div className="card-head"><h3>Campus feed</h3><a className="link-more" href="#announcements">All announcements <Icon name="right" size={16} /></a></div>
             {anns.length ? (
               <ul className="feed">
-                {anns.map((a) => <li key={a.id}><a href="#announcements"><span><b>{a.title}</b><small>{a.body || nameOf(a.by)}</small></span><time>{fmt.ago(a.at)}</time><span aria-hidden="true" style={{ flex: 'none' }}>›</span></a></li>)}
+                {anns.map((a) => <li key={a.id}><a href="#announcements"><span><b>{a.title}</b><small>{a.body || nameOf(a.by)}</small></span><time>{fmt.ago(a.at)}</time>{a.pdf ? <Icon name="file" size={16} /> : null}<Icon name="right" size={16} /></a></li>)}
               </ul>
             ) : <Empty msg="No announcements" iconName="megaphone" />}
           </div>
@@ -245,7 +197,7 @@ function Profile({ me }) {
         <div className="pf">
           <Avatar name={u.name} size={64} tile />
           <div><h2 className="page-title">{u.name}</h2><p>{u.designation ? <><b>{u.designation}</b><i>/</i></> : null}Year {u.year}</p></div>
-          <button className="btn btn-ghost" onClick={() => openIdCard(u)}><Icon name="id" size={16} /> Open ID card</button>
+          <button className="btn btn-ghost" onClick={openProfile}><Icon name="id" size={16} /> Open ID card</button>
         </div>
         <dl className="pf-facts">
           <div><dt>Roll number</dt><dd>{u.rollNo}</dd></div>
@@ -397,19 +349,19 @@ export default function StudentPage() {
   const sections = [
     { id: 'dashboard', ownTitle: true, label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     { id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <Timetable /> },
-    { id: 'courses', group: 'Classes', label: 'Courses', icon: 'cap', render: () => <Courses /> },
-    { id: 'lms', group: 'Classes', label: 'LMS', icon: 'file', href: LMS_URL },
-    { id: 'attendance', group: 'Classes', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon iconName="calendar" /> },
-    { id: 'fees', group: 'Campus', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
-    { id: 'hostel', group: 'Campus', label: 'Hostel', icon: 'bed', render: () => <ComingSoon iconName="bed" /> },
-    { id: 'transport', group: 'Campus', label: 'Transport', icon: 'bus', render: () => (
+    { id: 'courses', group: 'Classes', label: 'Courses', icon: 'book', render: () => <Courses /> },
+    { id: 'lms', group: 'Classes', label: 'LMS', icon: 'folder', href: LMS_URL },
+    { id: 'attendance', soon: true, group: 'Classes', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon iconName="calendar" /> },
+    { id: 'fees', soon: true, group: 'Campus', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon iconName="wallet" /> }, // <Fees me={u} /> once fees are ready
+    { id: 'hostel', soon: true, group: 'Campus', label: 'Hostel', icon: 'bed', render: () => <ComingSoon iconName="bed" /> },
+    { id: 'transport', soon: true, group: 'Campus', label: 'Transport', icon: 'bus', render: () => (
       <ComingSoon iconName="bus">
         {/* Google Maps directions to the campus, from wherever the student is */}
         <a className="btn btn-primary" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent('Arundhati Institute of Medical Sciences, Hyderabad')}`} target="_blank" rel="noopener noreferrer"><Icon name="pin" size={16} /> Reach us</a>
       </ComingSoon>
     ) },
     { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
-    { id: 'profile', ownTitle: true, group: 'Updates', label: 'Profile', icon: 'id', render: (u) => <Profile me={u} /> },
+    { id: 'profile', ownTitle: true, group: 'Updates', label: 'Profile', icon: 'user', render: (u) => <Profile me={u} /> },
   ];
   return <Shell user={me} sections={sections} />;
 }

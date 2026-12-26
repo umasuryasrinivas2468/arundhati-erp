@@ -4,8 +4,9 @@ import { useRouter } from 'next/navigation';
 import ERP from '@/lib/erp';
 import { useErp } from '@/lib/ErpProvider';
 import { Icon } from '@/components/Icon';
+import { AccentPicker } from '@/components/ProfilePanel';
 import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
-import { toggleTheme, isDark, ACCENTS, DEFAULT_ACCENT, getAccent, applyAccent } from '@/lib/theme';
+import { toggleTheme, isDark, DEFAULT_ACCENT, getAccent, applyAccent } from '@/lib/theme';
 
 export default function LoginPage() {
   useErp();
@@ -40,7 +41,6 @@ export default function LoginPage() {
   }, []);
 
   const pickAccent = (hex) => { applyAccent(hex); setAccent(hex); };
-  const resetAccent = () => { applyAccent(''); setAccent(DEFAULT_ACCENT); };
 
   const shake = () => {
     const f = formRef.current; if (!f) return;
@@ -73,7 +73,7 @@ export default function LoginPage() {
   return (
     <div className="lg-page">
       <div className="lg-tools">
-        <button className="icon-btn" aria-label="Toggle theme" onClick={() => setDark(toggleTheme() === 'dark')}>
+        <button className="icon-btn" aria-label="Toggle theme" onClick={(e) => toggleTheme(e, (t) => setDark(t === 'dark'))}>
           <Icon name={dark ? 'sun' : 'moon'} />
         </button>
         <div className="accent-switch">
@@ -81,17 +81,7 @@ export default function LoginPage() {
             <span className="accent-chip" />
           </button>
           {accentOpen && (
-            <div className="accent-panel">
-              <div className="accent-head"><b>Accent colour</b><button className="accent-reset" onClick={resetAccent}><Icon name="swap" size={13} /> Reset</button></div>
-              <div className="accent-grid">
-                {ACCENTS.map((c) => (
-                  <button key={c} className={`accent-sw${accent.toLowerCase() === c.toLowerCase() ? ' on' : ''}`} style={{ background: c, color: c }} aria-label={c} title={c} onClick={() => pickAccent(c)}>
-                    {accent.toLowerCase() === c.toLowerCase() ? <Icon name="check" size={16} /> : null}
-                  </button>
-                ))}
-              </div>
-              <div className="accent-hex"><span className="sw" style={{ background: 'var(--primary)' }} /><code>{accent.toUpperCase()}</code><small>HEX</small></div>
-            </div>
+            <div className="accent-panel"><b>Theme colour</b><AccentPicker accent={accent} onPick={pickAccent} /></div>
           )}
         </div>
       </div>

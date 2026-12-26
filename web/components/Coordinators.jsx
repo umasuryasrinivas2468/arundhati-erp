@@ -22,9 +22,13 @@ export function useMyClasses() {
 }
 
 // Student: "your class coordinator (Dr. X)", or without the name when none is set.
-export function MyCoordinator() {
+export function useCoordinator() {
   const [name, setName] = useState('');
   useEffect(() => { let on = true; api().then((j) => { if (on) setName(j.coordinator || ''); }, () => {}); return () => { on = false; }; }, []);
+  return name;
+}
+export function MyCoordinator() {
+  const name = useCoordinator();
   return <>your class coordinator{name ? <> (<b>{name}</b>)</> : null}</>;
 }
 
@@ -43,6 +47,7 @@ export function Coordinators() {
     setSaving(`${cls.batch}|${section}`);
     try {
       await api({ method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: cls.batch, section, empId: empId || null }) });
+      if (empId) ERP.notifications.send(empId, `You are now the coordinator of ${where}`, { link: '#my-class' });
       toast(empId ? `${ERP.users.byEmp(empId)?.name || empId} now coordinates ${where}` : `Coordinator removed from ${where}`);
     } catch (e) { toast(e.message, 'bad'); }
     await load(); setSaving('');

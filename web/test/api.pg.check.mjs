@@ -115,7 +115,7 @@ try {
   await put(fac, {
     users: { put: [{ ...users[4], role: 'admin' }], del: ['ADM001'] }, attendance: { del: ['F2|2026-11-01'] },
     leaves: { put: [{ id: 'L1', empId: 'F1', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Pending HOD', substitute: 'H1', coverNote: 'Mon 9-10' + 'x'.repeat(300), history: [] }, { id: 'L3', empId: 'F1', type: 'CL', from: '2026-12-03', to: '2026-12-03', days: 1, status: 'Pending HOD', substitute: 'F2', history: [] }, { id: 'LX', empId: 'F1', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Approved' }, { id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Approved' }] },
-    notifications: { put: [{ id: 'N2', to: 'H1', text: 'Fac applied', read: true }, { id: 'N1', to: 'F2', text: 'x', read: true }] },
+    notifications: { put: [{ id: 'N2', to: 'H1', text: 'Fac applied', read: true }, { id: 'N1', to: 'F2', text: 'x', read: true }, { id: 'NA-A1-F1', to: 'F1', text: 'New announcement', read: true }] },
   }, fver);
   await fresh();
   assert.equal(S.users.length, users.length + imported); assert.equal(find('users', 'F1', 'empId').role, 'faculty'); assert.equal(S.attendance.length, 2);
@@ -123,6 +123,7 @@ try {
   assert.equal(find('leaves', 'L1').substitute, 'H1'); assert.equal(find('leaves', 'L1').coverNote.length, 200); // class cover is kept, note capped
   assert.equal(S.leaves.some((l) => l.id === 'L3'), false); // cover from another department is refused
   assert.equal(find('notifications', 'N2').read, false); assert.equal(find('notifications', 'N1').read, false);
+  assert.equal(find('notifications', 'NA-A1-F1').read, true); // your own read mark for a notice is kept
   assert.notEqual((await call(`/db?since=${encodeURIComponent(fver)}`, { sid: fac })).j.same, true);
 
   step = 'HOD';

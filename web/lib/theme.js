@@ -10,18 +10,24 @@ export function applyTheme(t) {
   if (typeof document !== 'undefined') document.documentElement.dataset.theme = t;
   try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
 }
-export function toggleTheme() {
-  const next = isDark() ? 'light' : 'dark';
-  applyTheme(next);
-  return next;
+// The new theme grows as a circle from the button that was pressed (browsers without view transitions just switch).
+export function toggleTheme(e, done) {
+  const next = isDark() ? 'light' : 'dark', root = document.documentElement;
+  const run = () => { applyTheme(next); done(next); };
+  // inside a modal dialog the page is frozen behind it, so switch plainly there
+  if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.querySelector('dialog[open]')) return run();
+  const r = e.currentTarget.getBoundingClientRect();
+  root.style.setProperty('--tx', `${r.x + r.width / 2}px`);
+  root.style.setProperty('--ty', `${r.y + r.height / 2}px`);
+  document.startViewTransition(run);
 }
 
 // ---------- accent colour ----------
 const ACCENT_KEY = 'arundhati-accent';
-export const DEFAULT_ACCENT = '#E05252'; // same as --primary in globals.css
+export const DEFAULT_ACCENT = '#D83131'; // same as --primary in globals.css
 // Preset palette — exact codes chosen by the user.
 export const ACCENTS = [
-  '#475569', // Slate Grey
+  '#D83131', // Red (default)
   '#D97706', // Amber Orange
   '#0D9488', // Teal
   '#2563EB', // Blue
@@ -30,7 +36,7 @@ export const ACCENTS = [
   '#C2185B', // Rose Pink
   '#E11D74', // Hot Pink
   '#059669', // Emerald Green
-  '#E05252', // Coral Red (default)
+  '#475569', // Slate Grey
 ];
 
 export function getAccent() {

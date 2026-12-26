@@ -143,10 +143,10 @@ function Dashboard({ me }) {
           <div className="card">
             <div className="card-head"><h3>Quick actions</h3></div>
             <div className="qa-grid">
-              <button className="qa" onClick={() => goSection('upload')}><Icon name="upload" size={20} /><b>Upload attendance</b><small>Import an Excel / CSV sheet</small></button>
-              <button className="qa" onClick={downloadSample}><Icon name="excel" size={20} /><b>Sample sheet</b><small>Last 5 working days, all staff</small></button>
-              <button className="qa" onClick={() => goSection('staff')}><Icon name="users" size={20} /><b>Manage staff</b><small>Add, edit or remove users</small></button>
-              <button className="qa" onClick={() => goSection('announcements')}><Icon name="megaphone" size={20} /><b>Announce</b><small>Post a notice to everyone</small></button>
+              <button className="qa" onClick={() => goSection('upload')}><Icon name="upload" size={20} /><b>Upload attendance</b><small>Import an Excel / CSV sheet</small><Icon name="right" size={16} /></button>
+              <button className="qa" onClick={downloadSample}><Icon name="excel" size={20} /><b>Sample sheet</b><small>Last 5 working days, all staff</small><Icon name="right" size={16} /></button>
+              <button className="qa" onClick={() => goSection('staff')}><Icon name="users" size={20} /><b>Manage staff</b><small>Add, edit or remove users</small><Icon name="right" size={16} /></button>
+              <button className="qa" onClick={() => goSection('announcements')}><Icon name="megaphone" size={20} /><b>Announce</b><small>Post a notice to everyone</small><Icon name="right" size={16} /></button>
             </div>
           </div>
           <div className="card">

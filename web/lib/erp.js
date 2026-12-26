@@ -165,8 +165,19 @@ const isReady = () => db !== null;
 
 function save() { flush(); emit(); }
 
+// Alerts on this device (browser notifications); the switch is in the profile panel and the bell.
+const ALERTS_KEY = 'arundhati-alerts';
+const alertsOn = () => { try { return localStorage.getItem(ALERTS_KEY) === 'on' && Notification.permission === 'granted'; } catch (e) { return false; } };
+async function setAlerts(on) { // resolves to whether they are on now
+  try {
+    if (on && await Notification.requestPermission() === 'granted') localStorage.setItem(ALERTS_KEY, 'on');
+    else localStorage.removeItem(ALERTS_KEY);
+  } catch (e) {}
+  return alertsOn();
+}
+
 if (typeof window !== 'undefined') {
-  setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 30000);
+  setInterval(() => { if (document.visibilityState === 'visible' || alertsOn()) refresh(); }, 30000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
   window.addEventListener('pagehide', () => {
     const changes = base && diff(base, db);
@@ -260,7 +271,7 @@ const attendance = {
     const dates = rows.map((r) => r.date).sort();
     const up = { id, fileName, uploadedBy, at: new Date().toISOString(), rows: incoming.size, replaced, from: dates[0], to: dates[dates.length - 1] };
     db.uploads.unshift(up);
-    new Set(rows.map((r) => r.empId)).forEach((e) => notify(e, `Attendance updated for ${fmt.date(up.from)} – ${fmt.date(up.to)}`));
+    new Set(rows.map((r) => r.empId)).forEach((e) => notify(e, `Attendance updated for ${fmt.date(up.from)} – ${fmt.date(up.to)}`, ['faculty', 'student'].includes(users.byEmp(e)?.role) ? { link: '#attendance' } : {}));
     save();
     return up;
   },
@@ -316,6 +327,9 @@ function notify(to, text, extra = {}) {
   db.notifications.unshift({ id: uid('NT'), to, text, sub: extra.sub || '', link: extra.link || '', priority: extra.priority || '', at: new Date().toISOString(), read: false });
 }
 
+// Where each role sees its own leave requests.
+const leaveLink = (empId) => ({ faculty: '#leaves', hod: '#myleave', dean: '#myleave' })[users.byEmp(empId)?.role] || '';
+
 const leaves = {
   all: () => db.leaves,
   byId: (id) => db.leaves.find((l) => l.id === id),
@@ -358,7 +372,7 @@ const leaves = {
     const l = { id: uid('LV'), empId, type, from, to, days, halfDay, reason: reason.trim(), substitute: sub, coverNote: note, status, appliedAt: new Date().toISOString(), history: [] };
     db.leaves.push(l);
     const approver = status === LEAVE_STATE.PENDING_HOD ? users.hodOf(u.dept) : db.users.find((x) => x.role === 'principal');
-    if (approver) notify(approver.empId, `${u.name} applied for ${type} (${days} day${days === 1 ? '' : 's'})`);
+    if (approver) notify(approver.empId, `${u.name} applied for ${type} (${days} day${days === 1 ? '' : 's'})`, { link: '#approvals' });
     if (sub) notify(sub, `${u.name} asked you to handle their classes on ${from === to ? fmt.date(from) : `${fmt.date(from)} – ${fmt.date(to)}`}`, { sub: note });
     save();
     return l;
@@ -371,16 +385,16 @@ const leaves = {
     if (action === 'reject') {
       l.status = LEAVE_STATE.REJECTED;
       l.history.push({ by: actor.empId, role: actor.role, action: 'Rejected', remark, at });
-      notify(l.empId, `Your ${l.type} leave from ${fmt.date(l.from)} was rejected by ${actor.designation}`);
+      notify(l.empId, `Your ${l.type} leave from ${fmt.date(l.from)} was rejected by ${actor.designation}`, { sub: remark, link: leaveLink(l.empId) });
     } else if (actor.role === 'hod') {
       l.status = LEAVE_STATE.PENDING_PRINCIPAL;
       l.history.push({ by: actor.empId, role: actor.role, action: 'Recommended', remark, at });
-      notify(l.empId, `Your ${l.type} leave was recommended by HOD and forwarded to Principal`);
-      const p = db.users.find((x) => x.role === 'principal'); if (p) notify(p.empId, `Leave from ${users.byEmp(l.empId).name} awaiting approval`);
+      notify(l.empId, `Your ${l.type} leave was recommended by HOD and forwarded to Principal`, { link: leaveLink(l.empId) });
+      const p = db.users.find((x) => x.role === 'principal'); if (p) notify(p.empId, `Leave from ${users.byEmp(l.empId).name} awaiting approval`, { link: '#approvals' });
     } else {
       l.status = LEAVE_STATE.APPROVED;
       l.history.push({ by: actor.empId, role: actor.role, action: 'Approved', remark, at });
-      notify(l.empId, `Your ${l.type} leave from ${fmt.date(l.from)} was approved`);
+      notify(l.empId, `Your ${l.type} leave from ${fmt.date(l.from)} was approved`, { sub: remark, link: leaveLink(l.empId) });
     }
     save();
     return l;
@@ -389,7 +403,10 @@ const leaves = {
     const l = leaves.byId(id);
     if (!l || l.empId !== empId) throw new Error('Not allowed');
     if (![LEAVE_STATE.PENDING_HOD, LEAVE_STATE.PENDING_PRINCIPAL].includes(l.status)) throw new Error('Only pending requests can be cancelled');
+    const approver = l.status === LEAVE_STATE.PENDING_HOD ? users.hodOf(users.byEmp(empId)?.dept) : db.users.find((x) => x.role === 'principal');
     l.status = LEAVE_STATE.CANCELLED;
+    if (approver) notify(approver.empId, `${users.byEmp(empId).name} cancelled their ${l.type} leave from ${fmt.date(l.from)}`, { link: '#approvals' });
+    if (l.substitute) notify(l.substitute, `${users.byEmp(empId).name} cancelled their leave from ${fmt.date(l.from)}: you no longer need to take their classes`);
     l.history.push({ by: empId, role: 'self', action: 'Cancelled', remark: '', at: new Date().toISOString() });
     save();
   },
@@ -452,20 +469,34 @@ const announcements = {
     const prio = ['low', 'medium', 'high'].includes(priority) ? priority : 'medium';
     const att = pdf && pdf.dataUrl ? { name: pdf.name || 'attachment.pdf', dataUrl: pdf.dataUrl, size: pdf.size || 0 } : null;
     db.announcements.push({ id: uid('AN'), title, body, by, at: new Date().toISOString(), audience: aud, priority: prio, pdf: att });
-    // Push a bell notification to everyone in the target audience (not the poster).
-    db.users.forEach((u) => {
-      if (u.empId === by) return;
-      const inAud = aud.includes('all') || announcements.groupsOf(u).some((g) => aud.includes(g));
-      if (inAud) notify(u.empId, `New announcement: ${title}`, { sub: body, link: '#announcements', priority: prio });
-    });
-    save();
+    save(); // everyone who can see it gets a bell notification: notifications.for() makes it from the notice
   },
   remove(id) { db.announcements = db.announcements.filter((a) => a.id !== id); save(); },
 };
+// A user's bell: their stored notifications (leaves, regularizations, fees...) plus one for each notice of the last 30 days
+// they can see. Those are made here from the notices, so they reach every reader whoever posted it (HR's browser, for one,
+// has no student list to send them to). A stored row 'NA-<notice>-<user>' only records that the user has read it.
 const notifications = {
-  for: (empId) => db.notifications.filter((n) => n.to === empId),
-  unread: (empId) => db.notifications.filter((n) => n.to === empId && !n.read).length,
-  markAllRead(empId) { db.notifications.forEach((n) => { if (n.to === empId) n.read = true; }); save(); },
+  for(empId) {
+    const user = users.byEmp(empId), own = db.notifications.filter((n) => n.to === empId);
+    const ids = new Set(own.map((n) => n.id)), texts = new Set(own.map((n) => n.text));
+    const since = new Date(Date.now() - 30 * 864e5).toISOString();
+    const notices = announcements.forUser(user).filter((a) => a.by !== empId && a.at > since && !texts.has(`New announcement: ${a.title}`)) // older notices were stored one row per reader
+      .map((a) => ({ id: `NA-${a.id}-${empId}`, to: empId, text: 'New announcement', sub: a.title, link: '#announcements', priority: a.priority || 'medium', at: a.at, read: ids.has(`NA-${a.id}-${empId}`) }));
+    return [...own.filter((n) => !n.id.startsWith('NA-')), ...notices].sort((a, b) => b.at.localeCompare(a.at));
+  },
+  unread: (empId) => notifications.for(empId).filter((n) => !n.read).length,
+  // ids: which ones; all of them when left out
+  markRead(empId, ids = null) {
+    const todo = notifications.for(empId).filter((n) => !n.read && (!ids || ids.includes(n.id)));
+    if (!todo.length) return;
+    for (const n of todo) {
+      const stored = db.notifications.find((x) => x.id === n.id);
+      if (stored) stored.read = true; else db.notifications.push({ ...n, read: true });
+    }
+    save();
+  },
+  send(to, text, extra) { notify(to, text, extra); save(); },
 };
 
 // ---------- HR: reviews, documents, attendance regularizations ----------
@@ -587,7 +618,7 @@ const fees = {
     if (!users.byRoll(roll)) throw new Error(`Unknown roll number ${roll}`);
     const p = { id: uid('FEE'), roll, academicYear, amount: amt, at: new Date().toISOString(), mode, reference, recordedBy };
     (db.feePayments = db.feePayments || []).push(p);
-    notify(roll, `Fee payment of ${fmt.inr(amt)} recorded for ${academicYear}`);
+    notify(roll, `Fee payment of ${fmt.inr(amt)} recorded for ${academicYear}`, { link: '#fees' });
     save();
     return p;
   },
@@ -596,7 +627,7 @@ const fees = {
 export const ERP = {
   INSTITUTION, DEPARTMENTS, LEAVE_TYPES, STATUS, LEAVE_STATE, FEE_BY_CATEGORY,
   util: { iso, today, parseISO, daysBetween, workingDays, isSunday, uid },
-  db: () => db, save, ready, isReady, subscribe,
+  alertsOn, setAlerts, db: () => db, save, ready, isReady, subscribe,
   users, auth, attendance, leaves, announcements, notifications, fees, fmt,
   reviews, documents, regularizations, FORMER_STATUSES,
 };

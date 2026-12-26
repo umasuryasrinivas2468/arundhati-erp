@@ -293,7 +293,7 @@ function apply(stored, changes, me, ownLeaves = []) {
         if (s) { if (s.to === me.empId && x.read) map.set(k, { ...s, read: true }); }
         else if (typeof x.to === 'string' && typeof x.text === 'string') {
           const { id, to, text, sub, link, priority, at } = x;
-          map.set(k, { id, to, text: text.slice(0, 300), sub, link, priority, at, read: false });
+          map.set(k, { id, to, text: text.slice(0, 300), sub, link, priority, at, read: to === me.empId && x.read === true }); // a read mark for a notice (notifications.for in lib/erp.js)
         }
       }
     }
