@@ -321,7 +321,10 @@ function Courses() {
   const used = new Set((tt.slots || []).map((s) => s.subject).filter((c) => c !== 'CLI' && c !== 'SPO')); // the clinical-posting slot and sports are not courses
   const rows = (tt.subjects || []).filter((s) => used.has(s.code)).map((s) => ({
     code: s.code, name: s.name,
-    faculty: [...new Set(tt.slots.filter((x) => x.subject === s.code && x.faculty).map((x) => x.faculty))].join(', '),
+    faculty: [...new Set([ // whoever the timetable or the department's dated schedule names
+      ...tt.slots.filter((x) => x.subject === s.code && x.faculty).map((x) => x.faculty),
+      ...(tt.taught || []).filter((x) => x.subject === s.code).flatMap((x) => x.teachers.split('; ')),
+    ])].join(', '),
   }));
   const columns = [
     { key: 'code', label: 'Course code', render: (r) => <code>{r.code}</code> },

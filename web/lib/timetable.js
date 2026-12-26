@@ -27,6 +27,14 @@ export function dayInfo(date, calendar = []) {
   return hits.length ? { off: false, kind: hits[0].kind, name: hits[0].name } : null;
 }
 
+// Who takes this class on this date, from the departments' dated schedules (tt.taught), for this student's batches only.
+function teachersFor(tt, date, start, end, slot) {
+  const mine = [tt.section?.name, ...(tt.groups || []).map((g) => g.name)];
+  const hits = (tt.taught || []).filter((c) => c.date === date && c.start_t < end && start < c.end_t && (!c.section || mine.includes(c.section))
+    && (c.subject === slot.subject || (slot.kind === 'C' && c.kind === 'C')));
+  return [...new Set(hits.flatMap((c) => c.teachers.split('; ')))].join(', ');
+}
+
 // The day's timetable as rows in bell order: { period, start, end, brk?, slot?, span, covered? , override? }.
 // A slot spanning several periods (dissection 11-1) appears once; the periods it covers are marked `covered`.
 export function dayRows(date, tt) {
@@ -51,6 +59,8 @@ export function dayRows(date, tt) {
     let end = p.end_t, n = span - 1;
     for (let j = i + 1; n > 0 && j < periods.length; j++) if (!periods[j].is_break) { end = periods[j].end_t; n--; }
     skip = span - 1;
+    const names = slot && teachersFor(tt, s, p.start_t, end, slot);
+    if (names) slot = { ...slot, faculty: names };
     rows.push({ period: p, slot, span, start: p.start_t, end });
   });
   return rows;
@@ -70,3 +80,25 @@ export const status = (row, date, now) => {
   const m = now.getHours() * 60 + now.getMinutes();
   return m >= toMin(row.end) ? 'done' : m >= toMin(row.start) ? 'now' : 'future';
 };
+
+// ---------- faculty timetable (GET /api/teaching, db/014) ----------
+// One day for a department, in time order: [{ start, end, batch, section, subject, kind, topic, teachers, mine, dated, ... }].
+// The department's dated schedule comes first; the yearly weekly pattern fills in every class that schedule does not cover
+// (dated: false, no teacher known). `t` is what the API returns.
+export function teachingDay(date, t) {
+  const s = iso(date);
+  const dated = t.classes.filter((c) => c.date === s).map((c) => ({ ...c, key: `c${c.id}`, start: c.start_t, end: c.end_t, dated: true }));
+  const covered = (r) => dated.some((c) => c.batch_id === r.batch_id && c.start < r.end && r.start < c.end && (!c.section || !r.section || c.section === r.section));
+  const weekly = [];
+  for (const b of t.batches) for (const slot of b.slots) {
+    // ponytail: a replaced class shows as cancelled here; show the replacement once something writes overrides
+    const overrides = b.overrides.filter((o) => o.action !== 'add').map((o) => ({ ...o, action: 'cancel' }));
+    const row = dayRows(date, { periods: b.periods, slots: [slot], overrides }).find((r) => r.slot);
+    if (!row) continue;
+    const base = { batch_id: b.id, batch: b.label, start: row.start, end: row.end, kind: slot.kind, cancelled: !!row.slot.cancelled, note: row.slot.note, mine: false, dated: false };
+    if (slot.kind === 'C') { // a posting: one row for each group with this department today
+      for (const g of b.postings) if (g.from_date <= s && s <= g.to_date) weekly.push({ ...base, key: `w${slot.id}${g.section}`, section: g.section, subject: slot.subject, topic: 'Clinical posting' });
+    } else weekly.push({ ...base, key: `w${slot.id}`, section: slot.section, subject: slot.subject, topic: slot.title });
+  }
+  return [...dated, ...weekly.filter((r) => !covered(r))].sort((a, b) => a.start.localeCompare(b.start) || a.batch_id.localeCompare(b.batch_id) || String(a.section || '').localeCompare(String(b.section || '')));
+}

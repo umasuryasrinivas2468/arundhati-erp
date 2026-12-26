@@ -12,6 +12,7 @@ import {
   presetRange, isStaff, pctTone, short, greeting, deptStats, lowAttendance, onLeaveOn, setFilter,
 } from '@/lib/leaders-helpers';
 import { ActiveUsers } from '@/components/ActiveUsers';
+import { TeachingTimetable, useTeaching } from '@/components/TeachingTimetable';
 
 const U = ERP.util, F = ERP.fmt;
 
@@ -75,10 +76,12 @@ function Dashboard({ me }) {
 
 export default function PrincipalPage() {
   const me = useRequireRole(['principal']);
+  const teaching = useTeaching();
   if (!me) return null;
   const pendingCount = () => ERP.leaves.pendingFor(me).length;
   const sections = [
     { id: 'dashboard', label: 'Dashboard', title: 'Institution Overview', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
     { id: 'approvals', label: 'Leave Approvals', title: 'Final Leave Approvals', icon: 'check', badge: pendingCount, render: (u) => <ApprovalQueue me={u} /> },
     { id: 'reports', label: 'Attendance Reports', icon: 'chart', render: (u) => <AttendanceReport me={u} opts={{ key: 'pr-att', deptSelectable: true }} /> },
     { id: 'leaves', label: 'All Leaves', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'pr-leaves', source: () => ERP.leaves.all(), exportName: 'all_leaves' }} /> },

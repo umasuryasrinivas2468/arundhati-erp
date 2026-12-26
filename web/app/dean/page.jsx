@@ -1,5 +1,6 @@
 'use client';
 import ERP from '@/lib/erp';
+import { TeachingTimetable, useTeaching } from '@/components/TeachingTimetable';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
@@ -88,9 +89,11 @@ function LeavesSection({ me }) {
 
 export default function DeanPage() {
   const me = useRequireRole(['dean']);
+  const teaching = useTeaching();
   if (!me) return null;
   const sections = [
     { id: 'dashboard', label: 'Dashboard', title: 'Academic Overview', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
     { id: 'analytics', label: 'Attendance Analytics', icon: 'chart', render: (u) => <AttendanceReport me={u} opts={{ key: 'dn-att', deptSelectable: true, compare: true }} /> },
     { id: 'leaves', label: 'Leave Overview', icon: 'file', render: (u) => <LeavesSection me={u} /> },
     { id: 'myleave', label: 'My Leave', icon: 'leave', render: (u) => <MyLeave me={u} /> },

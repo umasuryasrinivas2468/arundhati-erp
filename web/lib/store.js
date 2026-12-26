@@ -314,7 +314,7 @@ export async function save(next, ver, base) {
       ops.push({ op: 'del', t: 'announcement_audience', v: items.map((a) => a.id) });
       up('announcement_audience', r.audience, 'announcement_id,audience');
     }
-    if (coll === 'users') // a password that comes in with a user (admin sets it, HR creates a login) is hashed, never stored. Someone else chose it, so its owner must replace it at sign-in.
+    if (coll === 'users') // a password that comes in with a user (admin sets it, HR creates a login) is hashed, never stored. must_change records that someone else chose it (sign-in does not act on it for now).
       up('user_credentials', items.filter((u) => typeof u.password === 'string' && u.password).map((u) => ({ emp_id: u.empId, password_hash: hashPassword(u.password), must_change: true, changed_at: new Date().toISOString() })), 'emp_id');
   }
   if (ch.institution !== undefined) up('settings', [{ key: 'institution', value: ch.institution }], 'key');
@@ -328,9 +328,7 @@ export async function save(next, ver, base) {
 export async function findLogin(q, password) {
   const rows = await call('erp_login', { q });
   const hit = rows.find((r) => verifyPassword(password, r.password_hash));
-  if (!hit) return null;
-  const { row } = await call('erp_get', { t: 'user_credentials', id: hit.emp_id }); // erp_login doesn't return must_change
-  return { empId: hit.emp_id, status: hit.status, mustChange: !!row?.must_change };
+  return hit ? { empId: hit.emp_id, status: hit.status } : null;
 }
 export async function checkPassword(empId, password) {
   const { row } = await call('erp_get', { t: 'user_credentials', id: empId });
@@ -381,6 +379,19 @@ export async function getUserAndTimetable(empId) {
   const slots = t.rest.slots.filter((x) => !x.section_id || ids.has(x.section_id)).map(({ section_id, ...x }) => x);
   const postings = t.rest.postings.filter((x) => ids.has(x.section_id));
   return { me, tt: shape(t.base, section, groups, { ...t.rest, slots, postings }) };
+}
+
+// ---------- faculty timetable (db/014_faculty_timetable.sql) ----------
+// One staff member's classes and their department's. Empty until db/014 is run.
+export async function getTeaching(empId) {
+  try { return await call('erp_teaching', { emp: empId }); }
+  catch (e) { if (/could not find the function|does not exist/i.test(e.message)) return { dept: null, classes: [], batches: [], subjects: [], calendar: [] }; throw e; }
+}
+
+// Who takes a student's dated classes (teacher names on their timetable). Empty until db/014 is run.
+export async function getTaught(empId) {
+  try { return await call('erp_taught', { emp: empId }); }
+  catch (e) { if (/could not find the function|does not exist/i.test(e.message)) return []; throw e; }
 }
 
 // ---------- Active Users report (db/011_user_daily_activity.sql) ----------

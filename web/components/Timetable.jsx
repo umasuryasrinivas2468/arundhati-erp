@@ -11,7 +11,7 @@ const ABBR = { L: 'Lecture', SGL: 'Small-group learning', SGD: 'Small-group disc
   AETCOM: 'Attitude, Ethics & Communication', DVL: 'Dermatology, Venereology & Leprosy' };
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const short = (d) => `${d.getDate()} ${MON[d.getMonth()]}`;
+export const short = (d) => `${d.getDate()} ${MON[d.getMonth()]}`;
 const ORD = ['', '1st', '2nd', '3rd', '4th', '5th'];
 
 // The last /api/timetable answer, shared by the Timetable and Courses pages: switching between them is instant.

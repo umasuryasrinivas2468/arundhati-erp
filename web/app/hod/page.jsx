@@ -4,6 +4,7 @@ import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell } from '@/components/Shell';
 import { MyRegularizations } from '@/components/hr';
 import { ActiveUsers } from '@/components/ActiveUsers';
+import { TeachingTimetable, useTeaching } from '@/components/TeachingTimetable';
 import { useMyClasses } from '@/components/Coordinators';
 import { Icon } from '@/components/Icon';
 import { Stat, Empty, Badge } from '@/components/ui';
@@ -75,10 +76,12 @@ function Dashboard({ me }) {
 export default function HodPage() {
   const me = useRequireRole(['hod']);
   const myClasses = useMyClasses();
+  const teaching = useTeaching();
   if (!me) return null;
   const pendingCount = () => ERP.leaves.pendingFor(me).length;
   const sections = [
     { id: 'dashboard', label: 'Dashboard', title: `${F.deptName(me.dept)} · Dashboard`, icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
     { id: 'approvals', label: 'Leave Approvals', icon: 'check', badge: pendingCount, render: (u) => <ApprovalQueue me={u} /> },
     { id: 'attendance', label: 'Department Attendance', icon: 'calendar', render: (u) => <AttendanceReport me={u} opts={{ key: 'hod-att', fixedDept: u.dept }} /> },
     { id: 'history', label: 'Leave History', title: 'Department Leave History', icon: 'file', render: (u) => <LeaveTable me={u} opts={{ key: 'hod-hist', source: () => ERP.leaves.forDept(u.dept), showDept: false, deptFilter: false, exportName: `leaves_${u.dept}` }} /> },

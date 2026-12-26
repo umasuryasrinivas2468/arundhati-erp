@@ -1,7 +1,7 @@
 /* CampusHub AIMS — the server API (Next.js Route Handler, data in Supabase).
  *
- *   POST /api/login     { username, password } -> sets an HttpOnly session cookie. A default or temporary password gets
- *                       { mustChange: true } and no session until the call is repeated with { next: <new password> }.
+ *   POST /api/login     { username, password } -> sets an HttpOnly session cookie. Default passwords are accepted; nobody is
+ *                       forced to change one (turned off 2026-12-26 at the owner's request; it was added in c9df98e).
  *   POST /api/logout
  *   POST /api/password  { current, next }      -> change your own password
  *   GET  /api/db        -> { ok, db, me, ver }: only what the signed-in user may see (401 when signed out)
@@ -34,7 +34,7 @@ import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/rosters';
 import { clMonthLeft } from '@/lib/leaveRules';
 import { passwordProblem } from '@/lib/passwordPolicy';
-import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches } from '@/lib/store';
+import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, getTeaching, getTaught, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches } from '@/lib/store';
 import { MAX_ROWS, MAX_DEVICES, cleanPunches, cleanDevices } from '@/lib/punches';
 import { LEVELS } from '@/lib/usage';
 import { coordinatorFor, studentsOf, usageReport } from '@/lib/usageReport';
@@ -44,6 +44,7 @@ export const dynamic = 'force-dynamic';
 const LEADERS = ['admin', 'principal', 'dean'];
 const USAGE_VIEWERS = ['admin', 'principal']; // Active Users report: everyone
 const COORDINATOR_ROLES = ['faculty', 'hod'];   // may be a class coordinator, who sees their own students in it
+const TEACHING_ROLES = ['faculty', 'hod', 'principal', 'dean'];
 const PUNCH_VIEWERS = ['admin', 'hr'];
 const PUNCH_PAGE = 100;
 const PENDING = ['Pending HOD', 'Pending Principal'];
@@ -311,19 +312,13 @@ async function handle(req, op) {
   if (op === 'login' && req.method === 'POST') {
     const ip = ipOf(req);
     if (throttled(ip)) return json(429, { ok: false, error: 'Too many attempts. Try again in 15 minutes.' });
-    const { username, password, next } = await body(req);
+    const { username, password } = await body(req);
     const q = String(username || '').trim().toLowerCase();
     await ensureRoster();
     const u = typeof password === 'string' && password && await findLogin(q, password);
     if (!u) { miss(ip); return json(401, { ok: false, error: 'Invalid username or password. Please try again.' }); }
     if (FORMER.includes(u.status)) return json(403, { ok: false, error: 'This account is no longer active. Please contact HR.' });
     fails.delete(ip);
-    if (u.mustChange) {
-      if (next === undefined) return json(403, { ok: false, mustChange: true, error: 'Set a new password to continue.' });
-      const problem = passwordProblem(next, password);
-      if (problem) return json(400, { ok: false, mustChange: true, error: problem });
-      await setPassword(u.empId, next);
-    }
     return json(200, { ok: true, me: u.empId }, { 'Set-Cookie': cookie(token(u.empId), TTL) });
   }
   if (op === 'logout') return json(200, { ok: true }, { 'Set-Cookie': cookie('', 0) });
@@ -387,11 +382,19 @@ async function handle(req, op) {
   // GET /api/timetable -> the signed-in student's weekly pattern (their batch + practical section), bell
   // schedule, academic calendar and one-off changes. Read-only; resolved per date in the browser (lib/timetable.js).
   if (op === 'timetable' && req.method === 'GET') {
-    const one = await getUserAndTimetable(empId);                  // one database round trip; null until db/010 is run
+    const [one, taught] = await Promise.all([getUserAndTimetable(empId), getTaught(empId)]); // side by side; `one` is null until db/010 is run
     const me = one ? (one.me && !FORMER.includes(one.me.status) ? one.me : null) : await who();
     if (!me) return signedOut();
     if (me.role !== 'student') return json(403, { ok: false, error: 'The timetable is available to students.' });
-    return json(200, { ok: true, ...(one ? one.tt : await getTimetable(empId)) });
+    return json(200, { ok: true, taught, ...(one ? one.tt : await getTimetable(empId)) });
+  }
+
+  // GET /api/teaching -> the signed-in staff member's classes, and their department's (faculty, HOD, Principal, Dean)
+  if (op === 'teaching' && req.method === 'GET') {
+    const me = await who();
+    if (!me) return signedOut();
+    if (!TEACHING_ROLES.includes(me.role)) return json(403, { ok: false, error: 'The faculty timetable is for teaching staff.' });
+    return json(200, { ok: true, ...(await getTeaching(empId)) });
   }
 
   if (op === 'active-users' && req.method === 'GET') {

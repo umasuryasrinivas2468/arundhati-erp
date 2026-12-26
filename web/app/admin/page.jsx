@@ -570,7 +570,7 @@ function Staff({ me }) {
 
   return (
     <div className="card">
-      <div className="card-head"><div><h3>Staff directory</h3><p>{plural(all.length, 'user')} · people with a default password choose their own at their next sign-in</p></div>
+      <div className="card-head"><div><h3>Staff directory</h3><p>{plural(all.length, 'user')} · login credentials</p></div>
         <div className="tabs">
           <button className={staffRole ? '' : 'active'} onClick={() => setRole('')}>All <small className="muted">{all.length}</small></button>
           {roles.map((r) => <button key={r} className={staffRole === r ? 'active' : ''} onClick={() => setRole(r)}>{r === 'faculty' ? 'Faculty' : r === 'hod' ? 'HODs' : ROLE_LABEL[r]} <small className="muted">{counts[r] || 0}</small></button>)}
@@ -717,7 +717,7 @@ function Students() {
         <Stat label="Batches" value={new Set(all.map(batchLabel)).size} iconName="users" tone="info" sub={`${courses.length} courses`} />
       </div>
       <div className="card">
-        <div className="card-head"><div><h3>Student directory</h3><p>{plural(all.length, 'student')} · login is the college email <span className="mono">rollno@aims.ac.in</span>; a new student chooses a password at the first sign-in</p></div>
+        <div className="card-head"><div><h3>Student directory</h3><p>{plural(all.length, 'student')} · login is the college email <span className="mono">rollno@aims.ac.in</span>, password is the roll number</p></div>
           <div className="row" style={{ gap: 10 }}>
             <div className="tabs">
               <button className={studentCourse ? '' : 'active'} onClick={() => setCourse('')}>All <small className="muted">{all.length}</small></button>

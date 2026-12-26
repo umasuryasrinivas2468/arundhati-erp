@@ -5,6 +5,7 @@ import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { MyRegularizations } from '@/components/hr';
 import { ActiveUsers } from '@/components/ActiveUsers';
+import { TeachingTimetable, useTeaching } from '@/components/TeachingTimetable';
 import { useMyClasses } from '@/components/Coordinators';
 import { Shell, goSection } from '@/components/Shell';
 import { Icon } from '@/components/Icon';
@@ -568,10 +569,12 @@ function Announcements({ me }) {
 export default function FacultyPage() {
   const me = useRequireRole(['faculty']);
   const myClasses = useMyClasses();
+  const teaching = useTeaching();
   if (!me) return null;
   const pendingCount = () => ERP.leaves.forEmp(me.empId).filter((l) => PENDING.includes(l.status)).length;
   const sections = [
     { id: 'dashboard', label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
+    ...(teaching ? [{ id: 'timetable', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
     { id: 'attendance', label: 'My Attendance', icon: 'calendar', render: (u) => <Attendance me={u} /> },
     { id: 'apply', label: 'Apply Leave', icon: 'plus', render: (u) => <Apply me={u} /> },
     { id: 'leaves', label: 'My Leaves', icon: 'leave', render: (u) => <MyLeaves me={u} />, badge: pendingCount },
