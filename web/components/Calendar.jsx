@@ -4,7 +4,10 @@ import { DOW, pad, monthRange, hoursWorked, fmtDur } from '@/lib/dates';
 
 const TONE_VAR = { ok: '--ok', bad: '--bad', warn: '--warn', info: '--info', accent: '--accent' };
 
-/* Month attendance grid for one employee. mini = compact (no status code text). */
+// The word written on a day (short enough for a phone).
+const WORD = { P: 'Present', A: 'Absent', L: 'Leave', HD: 'Half day', OD: 'On duty' };
+
+/* Month attendance grid for one employee: filled tiles with the word on them; mini = small filled circles, no words. */
 export function AttendanceCalendar({ empId, year, month, mini = false }) {
   const [from, to] = monthRange(year, month);
   const recs = new Map(ERP.attendance.forEmp(empId, from, to).map((r) => [r.date, r]));
@@ -20,38 +23,38 @@ export function AttendanceCalendar({ empId, year, month, mini = false }) {
     const dow = new Date(year, month, d).getDay();
     const r = recs.get(date);
     const cls = ['cal-d'];
-    let tip, code = '';
+    let tip, word = '';
     if (r) {
       const st = ERP.STATUS[r.status];
-      cls.push(`s-${r.status}`); code = r.status;
+      cls.push(`s-${r.status}`); word = WORD[r.status] || r.status;
       tip = `${ERP.fmt.date(date)} · ${st ? st.label : r.status}`;
       if (r.inTime || r.outTime) tip += `\nIn ${r.inTime || '—'}  ·  Out ${r.outTime || '—'}`;
       const w = hoursWorked(r); if (w != null) tip += `\nWorked ${fmtDur(w)}`;
     } else if (dow === 0) {
-      cls.push('sun'); tip = `${ERP.fmt.date(date)} · Sunday (holiday)`;
+      cls.push('sun'); word = 'Sunday'; tip = `${ERP.fmt.date(date)} · Sunday (holiday)`;
     } else if (date > today) {
       cls.push('future'); tip = `${ERP.fmt.date(date)} · Upcoming`;
     } else {
-      cls.push('none'); tip = `${ERP.fmt.date(date)} · No record uploaded`;
+      cls.push('none'); word = 'No data'; tip = `${ERP.fmt.date(date)} · No record uploaded`;
     }
     if (date === today) cls.push('today');
     if (dow <= 1) cls.push('tip-l'); else if (dow >= 5) cls.push('tip-r');
     cells.push(
       <div className={cls.join(' ')} key={date} data-tip={tip} aria-label={tip.replace(/\n/g, ', ')}>
-        {d}{code && !mini ? <small>{code}</small> : null}
+        <b>{d}</b>{word && !mini ? <small>{word}</small> : null}
       </div>
     );
   }
-  return <div className={`cal ${mini ? 'cal-mini' : ''}`}>{cells}</div>;
+  return <div className={`cal ${mini ? 'cal-mini' : 'cal-full'}`}>{cells}</div>;
 }
 
 export function CalendarLegend() {
   return (
     <div className="cal-legend">
       {Object.entries(ERP.STATUS).map(([k, s]) => (
-        <span key={k}><i style={{ background: `var(${TONE_VAR[s.tone]})` }} />{k} · {s.label}</span>
+        <span key={k}><i style={{ background: `var(${TONE_VAR[s.tone]})` }} />{s.label}</span>
       ))}
-      <span><i className="cal-d sun" style={{ aspectRatio: 'auto', width: 12, height: 12 }} />Sunday</span>
+      <span><i style={{ background: 'color-mix(in srgb, var(--text) 9%, transparent)' }} />No data</span>
     </div>
   );
 }

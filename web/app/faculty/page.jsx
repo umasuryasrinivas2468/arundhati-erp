@@ -242,11 +242,11 @@ function Attendance({ me }) {
         <div className="banner banner-bad"><Icon name="alert" size={18} /><div><b>Attendance below 75% for {FULL_MONTHS[m]} {y}</b><span className="small">You are at {s.percent}%. The institution requires a minimum of 75%. Please contact your HOD if any records look incorrect.</span></div></div>
       ) : null}
 
-      <div className="cols">
+      <div className="cols att-cols">
         <div className="card" id="att-main">
           {tab === 'calendar' ? (
             <>
-              <div className="card-head"><div><h3>{FULL_MONTHS[m]} {y}</h3><p>Hover or tap a day to see status and punch times</p></div></div>
+              <div className="card-head"><div><h3>{FULL_MONTHS[m]} {y}</h3><p>Hover or tap a day to see punch times</p></div></div>
               <div className="cal-wrap"><AttendanceCalendar empId={me.empId} year={y} month={m} /></div>
               <CalendarLegend />
               {!rows.length ? <p className="muted small" style={{ margin: '14px 0 0', textAlign: 'center' }}>No records uploaded for this month{from > util.today() ? ' — it hasn\'t started yet' : ''}.</p> : null}
@@ -271,7 +271,7 @@ function Attendance({ me }) {
             </>
           )}
         </div>
-        <div className="card">
+        <div className="card att-sum">
           <div className="card-head"><div><h3>Month summary</h3><p>{FULL_MONTHS[m]} {y}</p></div></div>
           {rows.length ? (
             <>
