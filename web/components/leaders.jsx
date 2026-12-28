@@ -610,7 +610,7 @@ export function MyLeave({ me }) {
           <div className="card-head"><div><h3>Apply for leave</h3><p>{goesTo}</p></div></div>
           <label className="field"><span>Leave type</span><select value={type} onChange={(e) => setType(e.target.value)}>{bal.map((bb) => <option key={bb.code} value={bb.code}>{bb.name}{bb.quota == null ? '' : ` — ${bb.remaining - bb.pending} of ${bb.quota} available`}</option>)}</select></label>
           <div className="grid-2">
-            <label className="field"><span>From</span><input type="date" value={from} min={t} onChange={(e) => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); }} /></label>
+            <label className="field"><span>From</span><input type="date" value={from} onChange={(e) => { if (to === from || to < e.target.value) setTo(e.target.value); setFrom(e.target.value); }} /></label>
             <label className="field"><span>To</span><input type="date" value={halfDay ? from : effTo} min={from} disabled={halfDay} onChange={(e) => setTo(e.target.value)} /></label>
           </div>
           <label className="ld-check"><input type="checkbox" checked={halfDay} onChange={(e) => setHalfDay(e.target.checked)} /> Half day (single date)</label>

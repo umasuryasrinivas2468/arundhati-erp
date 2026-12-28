@@ -452,7 +452,7 @@ function Apply({ me }) {
             </select>
           </label>
           <div className="grid-2">
-            <label className={`field${err?.field === 'from' ? ' err' : ''}`}><span>From</span><input type="date" value={from} onChange={(e) => { setFrom(e.target.value); clearErr(); }} /></label>
+            <label className={`field${err?.field === 'from' ? ' err' : ''}`}><span>From</span><input type="date" value={from} onChange={(e) => { if (to === from) setTo(e.target.value); setFrom(e.target.value); clearErr(); }} /></label>
             <label className={`field${err?.field === 'to' ? ' err' : ''}`}><span>To</span><input type="date" min={from} value={toVal} onChange={(e) => { setTo(e.target.value); clearErr(); }} /></label>
           </div>
           <label className={`check${single ? '' : ' disabled'}`}><input type="checkbox" checked={effHalf} disabled={!single} onChange={(e) => setHalfDay(e.target.checked)} /> Half day <span className="muted small" style={{ fontWeight: 500 }}>(only for single-day leave)</span></label>
