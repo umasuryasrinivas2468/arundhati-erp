@@ -5,7 +5,7 @@
 import ERP from './erp';
 
 export const POLICY = {
-  graceMinutes: 10,            // punch-in later than shift start + grace = late; punch-out earlier than shift end − grace = early
+  graceMinutes: 15,            // punch-in later than shift start + grace = late; punch-out earlier than shift end − grace = early
   defaultShift: '9.00AM to 4.00PM',
   halfDayLoss: 0.5,            // a Half day (HD) costs this many days
   probationMonths: 3,          // no leave (other than On Duty) in the first N months after joining
