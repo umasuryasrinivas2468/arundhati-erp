@@ -504,16 +504,17 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
     --text: #141824; --muted: rgba(0,0,0,.55); color-scheme: light;
     --lg-accent: #4f46e5;
     --lg-accent-soft: #e8e7fc;
-    min-height: 100vh; display: flex; flex-direction: column;
+    position: relative; isolation: isolate; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
     color: var(--text);
     /* shade for the footer text, the photo, then its own sky carried across (the colours of the photo's top row) */
     --lg-shade: linear-gradient(transparent 78%, rgba(8,20,35,.5));
     --lg-sky: linear-gradient(90deg, #93bef1, #a3ccf8 19%, #b7d9fc 40%, #b8dbfb 62%, #a6cdf8);
-    background: var(--lg-shade) fixed, url('/login-bg.jpg') center bottom / cover no-repeat fixed, var(--lg-sky);
   }
+  /* the picture is its own fixed layer: iPhones ignore background-attachment: fixed */
+  .lg-page::before { content: ''; position: fixed; inset: 0; z-index: -1; background: var(--lg-shade), url('/login-bg.jpg') center bottom / cover no-repeat, var(--lg-sky); }
   /* On ordinary desktop windows the whole building shows: full width, on the ground, sky above for the logos. */
   @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 8/3) {
-    .lg-page { background-size: auto, 100% auto, auto; } /* the shade, the photo, the sky */
+    .lg-page::before { background-size: auto, 100% auto, auto; } /* the shade, the photo, the sky */
   }
   .lg-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 64px; }
   .lg-logo { height: 64px; width: auto; max-width: 100%; }
@@ -583,6 +584,40 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
     .lg-card { padding: 28px 20px 24px; }
     .lg-title { font-size: 30px; line-height: 36px; }
     .lg-foot { justify-content: center; padding: 16px 24px; }
+  }
+
+  /* tablets and phones: a light band keeps the logo readable over the building; 16px fields stop iPhones zooming in */
+  @media (max-width: 1023px) {
+    .lg-page .field input { font-size: 16px; }
+  }
+  @media (max-width: 1023px) and (max-aspect-ratio: 3/2) {
+    .lg-top { background: rgba(255,255,255,.85); }
+  }
+  @media (max-width: 374px) {
+    .lg-top { gap: 8px; padding: 10px 8px; }
+    .lg-logo { height: 42px; }
+    .lg-marks { gap: 12px; }
+    .lg-wrap { padding: 16px 12px; }
+    .lg-card { padding: 22px 16px 20px; }
+    .lg-row { flex-wrap: wrap; }
+  }
+  @media (max-height: 700px) { .lg-wrap { padding-top: 12px; padding-bottom: 12px; } } /* short laptop screens: no scrolling */
+  /* sideways phones: everything down to the button fits without scrolling */
+  @media (max-height: 500px) and (orientation: landscape) {
+    .lg-top { padding: 6px 20px; justify-content: space-between; background: none; }
+    .lg-logo { height: 36px; }
+    .lg-marks img { height: 30px; }
+    .lg-wrap { padding: 4px 20px 8px; }
+    .lg-card { padding: 14px 24px; }
+    .lg-head { margin-bottom: 8px; }
+    .lg-title { font-size: 22px; line-height: 28px; }
+    .lg-sub { display: none; }
+    .lg-page .field { margin-bottom: 8px; }
+    .lg-page .field input { height: 42px; border-radius: 12px; }
+    .lg-row { margin-bottom: 8px; }
+    .lg-page .btn.btn-primary.lg-submit { height: 42px; min-height: 0; }
+    .lg-note { margin-top: 8px; }
+    .lg-foot { padding: 4px 20px 8px; }
   }
 
 /* ============ faculty portal ============ */
