@@ -216,7 +216,7 @@ export function openLeaveModal(id, { actions } = {}) {
   const l = ERP.leaves.byId(id);
   if (!l) return toast('Leave not found', 'bad');
   const u = ERP.users.byEmp(l.empId) || { name: l.empId, designation: '', dept: null };
-  const bal = ERP.leaves.balance(l.empId).find((b) => b.code === l.type);
+  const bal = ERP.leaves.balance(l.empId, l.from.slice(0, 4)).find((b) => b.code === l.type);
   const tone = { Approved: 'ok', Recommended: 'ok', Rejected: 'bad', Cancelled: 'bad' };
   const steps = [{ cls: '', title: 'Applied', who: u.name, at: l.appliedAt }];
   l.history.forEach((h) => { const a = ERP.users.byEmp(h.by); steps.push({ cls: tone[h.action] || '', title: h.action, who: a ? `${a.name} · ${a.designation}` : h.role, at: h.at, remark: h.remark }); });
@@ -356,7 +356,7 @@ export function ApprovalQueue({ me, onAct }) {
 
   const card = (l) => {
     const u = ERP.users.byEmp(l.empId) || { name: l.empId, designation: '', dept: null, role: '' };
-    const bal = ERP.leaves.balance(l.empId).find((b) => b.code === l.type);
+    const bal = ERP.leaves.balance(l.empId, l.from.slice(0, 4)).find((b) => b.code === l.type);
     const after = bal.quota == null ? null : bal.remaining - l.days;
     const others = ERP.leaves.all().filter((x) => x.id !== l.id && x.empId !== l.empId && LIVE.includes(x.status) && x.from <= l.to && x.to >= l.from && ERP.users.byEmp(x.empId)?.dept === u.dept && u.dept);
     const starts = Math.round((U.parseISO(l.from) - U.parseISO(U.today())) / 86400000);
@@ -557,7 +557,9 @@ export function MyLeave({ me }) {
   const effTo = halfDay ? from : (to && to >= from ? to : from);
   const valid = from && effTo && effTo >= from;
   const n = halfDay ? 0.5 : (valid ? U.workingDays(from, effTo).length : 0);
-  const b = bal.find((x) => x.code === type);
+  // Checked against the year the leave is in, so a January leave applied in December uses next year's balance.
+  const yearBal = ERP.leaves.balance(me.empId, from ? from.slice(0, 4) : undefined);
+  const b = yearBal.find((x) => x.code === type);
   const avail = b.quota == null ? null : b.remaining - b.pending;
   // CL: no more than 2 in the month the leave starts, the same check apply() makes.
   const monthLeft = b.code === 'CL' && from ? clMonthLeft(ERP.leaves.all(), me, from) : null;
@@ -608,7 +610,7 @@ export function MyLeave({ me }) {
         </div>
         <form className="card" onSubmit={submit} noValidate>
           <div className="card-head"><div><h3>Apply for leave</h3><p>{goesTo}</p></div></div>
-          <label className="field"><span>Leave type</span><select value={type} onChange={(e) => setType(e.target.value)}>{bal.map((bb) => <option key={bb.code} value={bb.code}>{bb.name}{bb.quota == null ? '' : ` — ${bb.remaining - bb.pending} of ${bb.quota} available`}</option>)}</select></label>
+          <label className="field"><span>Leave type</span><select value={type} onChange={(e) => setType(e.target.value)}>{yearBal.map((bb) => <option key={bb.code} value={bb.code}>{bb.name}{bb.quota == null ? '' : ` — ${bb.remaining - bb.pending} of ${bb.quota} available`}</option>)}</select></label>
           <div className="grid-2">
             <label className="field"><span>From</span><input type="date" value={from} onChange={(e) => { if (to === from || to < e.target.value) setTo(e.target.value); setFrom(e.target.value); }} /></label>
             <label className="field"><span>To</span><input type="date" value={halfDay ? from : effTo} min={from} disabled={halfDay} onChange={(e) => setTo(e.target.value)} /></label>

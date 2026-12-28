@@ -379,7 +379,9 @@ function Apply({ me }) {
   const toVal = (!to || to < from) ? from : to;
   const single = from && from === toVal && !util.isSunday(from);
   const effHalf = single && halfDay;
-  const b = bal.find((x) => x.code === type) || yearBal[0];
+  // Checked against the year the leave is in, so a January leave applied in December uses next year's balance.
+  const yearBal = ERP.leaves.balance(me.empId, from ? from.slice(0, 4) : undefined);
+  const b = yearBal.find((x) => x.code === type) || yearBal[0];
   const wd = (from && toVal) ? util.workingDays(from, toVal).length : 0;
   const total = (from && toVal) ? util.daysBetween(from, toVal).length : 0;
   const n = effHalf ? 0.5 : wd;
@@ -445,7 +447,7 @@ function Apply({ me }) {
           {err ? <div className="form-error"><Icon name="alert" size={16} /><span>{err.msg}</span></div> : null}
           <label className={`field${err?.field === 'type' ? ' err' : ''}`}><span>Leave type</span>
             <select value={type} onChange={(e) => { setType(e.target.value); clearErr(); }}>
-              {bal.map((bc) => (
+              {yearBal.map((bc) => (
                 <option key={bc.code} value={bc.code} disabled={bc.quota != null && avail(bc) <= 0}>
                   {bc.name} ({bc.code}) — {bc.quota == null ? 'no limit' : `${avail(bc)} of ${bc.quota} available`}
                 </option>
