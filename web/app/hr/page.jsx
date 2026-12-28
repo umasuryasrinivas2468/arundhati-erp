@@ -513,9 +513,9 @@ function Attendance() {
   const withData = rows.filter((r) => r.s.total);
   const shown = withData.filter((r) => matches(r.u, st.q));
   const t = H.totals(withData);
-  const exportAll = () => downloadXlsx(`attendance_${st.from}_to_${st.to}.xlsx`,
+  const exportAll = () => downloadCsv(`attendance_${st.from}_to_${st.to}.csv`,
     ['Employee code', 'Name', 'Department', 'Present', 'On leave', 'Absent', 'Late', 'Early', 'Half day', 'Days lost', 'Total days'],
-    withData.map(({ u, s }) => [u.empId, u.name, u.dept || '', s.present, s.onLeave, s.absent, s.late, s.early, s.halfDay, s.daysLost, s.total]), 'Attendance');
+    withData.map(({ u, s }) => [u.empId, u.name, u.dept || '', s.present, s.onLeave, s.absent, s.late, s.early, s.halfDay, s.daysLost, s.total]));
 
   return (
     <div className="section">
