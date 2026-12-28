@@ -3,6 +3,7 @@
  * POLICY — the numbers HR rules depend on. Adjust here to match the college's leave rules.
  */
 import ERP from './erp';
+import { clPerYear } from './leaveRules';
 
 export const POLICY = {
   graceMinutes: 15,            // punch-in later than shift start + grace = late; punch-out earlier than shift end − grace = early
@@ -115,7 +116,8 @@ export function balances(year) {
     u,
     types: ERP.LEAVE_TYPES.map((t) => {
       const n = used.get(`${u.empId}|${t.code}`) || 0;
-      return { code: t.code, alloc: t.quota, used: n, bal: t.quota == null ? null : t.quota - n };
+      const quota = t.code === 'CL' ? clPerYear(u) : t.quota;
+      return { code: t.code, alloc: quota, used: n, bal: quota == null ? null : quota - n };
     }),
   }));
 }
@@ -178,10 +180,10 @@ export function audit(year) {
     const used = {};
     ls.forEach((l) => { used[l.type] = (used[l.type] || 0) + leaveDaysIn(l, from, to); });
     ERP.LEAVE_TYPES.forEach((t) => {
-      const n = used[t.code] || 0;
-      if (t.quota == null || !n) return;
-      if (n > t.quota) add('overQuota', `${t.name}: ${n} days taken against an entitlement of ${t.quota}.`);
-      else if (n >= t.quota * POLICY.watchShare) add('nearQuota', `${t.name}: ${n} of ${t.quota} days used.`);
+      const n = used[t.code] || 0, quota = t.code === 'CL' ? clPerYear(u) : t.quota;
+      if (quota == null || !n) return;
+      if (n > quota) add('overQuota', `${t.name}: ${n} days taken against an entitlement of ${quota}.`);
+      else if (n >= quota * POLICY.watchShare) add('nearQuota', `${t.name}: ${n} of ${quota} days used.`);
     });
     if (!u.joinDate) add('noJoinDate', 'Service-based rules could not be checked: add the joining date on the employee record.');
     else {

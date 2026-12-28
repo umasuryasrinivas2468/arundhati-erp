@@ -653,7 +653,7 @@ function LeaveBalances() {
 
   return (
     <div className="section">
-      <p className="muted" style={{ margin: 0 }}>Approved leave counted against the yearly entitlements ({ERP.LEAVE_TYPES.filter((t) => t.quota != null).map((t) => `${t.code} ${t.quota}`).join(', ')}) and audited against the service rules in HR policy. Read-only; nothing is changed here.</p>
+      <p className="muted" style={{ margin: 0 }}>Approved leave counted against the yearly entitlements (CL 24 for doctors and 12 for other staff, AL 8) and audited against the service rules in HR policy. Read-only; nothing is changed here.</p>
       <div className="cards">
         <Stat label="Staff with leave" value={audit.length} iconName="users" tone="accent" sub={`Approved leave in ${st.year}`} />
         <Stat label="Clean" value={count('clean')} iconName="check" tone="ok" />
