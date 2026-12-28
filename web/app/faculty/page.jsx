@@ -466,6 +466,7 @@ function Apply({ me }) {
               <small>{overMonth ? `CL is limited to ${clPerMonth(me)} a month — ${monthLeft} left for that month` : over ? `Exceeds your ${b.code} balance of ${a}` : (from && toVal ? `${fmt.date(from)}${from !== toVal ? ` → ${fmt.date(toVal)}` : ''}${sundays ? ` · ${sundays} Sunday${sundays > 1 ? 's' : ''} excluded` : ''}` : 'Pick your dates')}</small>
             </div>
           </div>
+          {over ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setType('LOP'); clearErr(); }}>Apply as Loss of Pay (LOP) instead</button> : null}
           {cover.length ? (
             <div className="grid-2">
               <label className={`field${err?.field === 'substitute' ? ' err' : ''}`}><span>Classes handled by</span>
