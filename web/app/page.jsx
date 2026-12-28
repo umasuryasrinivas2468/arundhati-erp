@@ -4,14 +4,13 @@ import { useRouter } from 'next/navigation';
 import ERP from '@/lib/erp';
 import { useErp } from '@/lib/ErpProvider';
 import { Icon } from '@/components/Icon';
-import { AccentPicker } from '@/components/ProfilePanel';
 import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
-import { toggleTheme, isDark, DEFAULT_ACCENT, getAccent, applyAccent } from '@/lib/theme';
+
+const REMEMBER_KEY = 'aims.username';
 
 export default function LoginPage() {
   useErp();
   const router = useRouter();
-  const [dark, setDark] = useState(false);
   const [showPw, setShowPw] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -22,25 +21,15 @@ export default function LoginPage() {
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const [okName, setOkName] = useState('');
-  const [accentOpen, setAccentOpen] = useState(false);
-  const [accent, setAccent] = useState(DEFAULT_ACCENT);
+  const [remember, setRemember] = useState(true); // keeps the username on this device, never the password
   const formRef = useRef(null);
   const busyRef = useRef(false);
 
   useEffect(() => {
-    setDark(isDark());
-    setAccent(getAccent());
+    setUsername(localStorage.getItem(REMEMBER_KEY) || '');
     const u = ERP.auth.current();
     if (u) router.replace(ERP.auth.homeFor(u.role));
   }, [router]);
-
-  useEffect(() => {
-    const close = (e) => { if (!e.target.closest?.('.accent-switch')) setAccentOpen(false); };
-    document.addEventListener('click', close);
-    return () => document.removeEventListener('click', close);
-  }, []);
-
-  const pickAccent = (hex) => { applyAccent(hex); setAccent(hex); };
 
   const shake = () => {
     const f = formRef.current; if (!f) return;
@@ -53,6 +42,7 @@ export default function LoginPage() {
     if (!user.trim() || !pass) return fail('Enter both username and password.');
     setBusy(true); busyRef.current = true; setError('');
     ERP.auth.login(user, pass, newPass).then((u) => {
+      if (remember) localStorage.setItem(REMEMBER_KEY, user.trim()); else localStorage.removeItem(REMEMBER_KEY);
       setOkName(u.name.split(' ').slice(0, 2).join(' '));
       setTimeout(() => router.push(ERP.auth.homeFor(u.role)), 380);
     }, (e) => {
@@ -72,24 +62,18 @@ export default function LoginPage() {
 
   return (
     <div className="lg-page">
-      <div className="lg-tools">
-        <button className="icon-btn" aria-label="Toggle theme" onClick={(e) => toggleTheme(e, (t) => setDark(t === 'dark'))}>
-          <Icon name={dark ? 'sun' : 'moon'} />
-        </button>
-        <div className="accent-switch">
-          <button className="icon-btn accent-dot" aria-label="Accent colour" onClick={(e) => { e.stopPropagation(); setAccentOpen((v) => !v); }}>
-            <span className="accent-chip" />
-          </button>
-          {accentOpen && (
-            <div className="accent-panel"><b>Theme colour</b><AccentPicker accent={accent} onPick={pickAccent} /></div>
-          )}
-        </div>
-      </div>
+      <header className="lg-top">
+        <img className="lg-logo" src="/aims-logo.webp" alt="Arundathi Institute of Medical Sciences and Hospital" />
+        <ul className="lg-marks" aria-label="Approvals and accreditation">
+          <li><img src="/nmc.webp" alt="National Medical Commission" /></li>
+          <li><img src="/nabh.webp" alt="NABH accredited hospital" /></li>
+          <li><img src="/knruhs.webp" alt="Affiliated to Kaloji Narayana Rao University of Health Sciences" /></li>
+        </ul>
+      </header>
 
       <main className="lg-wrap">
         <form className="lg-card" ref={formRef} onSubmit={onSubmit} noValidate autoComplete="on">
           <header className="lg-head">
-            <span className="lg-brand"><span className="lg-mark"><Icon name="home" size={18} /></span> CampusHub AIMS</span>
             <h1 className="lg-title">{mustChange ? 'New password' : 'Welcome back'}</h1>
             <p className="lg-sub">{mustChange ? 'Set a new password to continue.' : 'Sign in with your college credentials.'}</p>
           </header>
@@ -114,17 +98,17 @@ export default function LoginPage() {
               <input name="confirm-password" type={showPw ? 'text' : 'password'} autoComplete="new-password"
                 value={confirm} onChange={(e) => { setConfirm(e.target.value); setError(''); }} required />
             </label>
-            <div className="lg-row-right"><button type="button" className="lg-forgot" onClick={backToSignIn}>Back to sign in</button></div>
+            <div className="lg-row"><button type="button" className="lg-forgot" onClick={backToSignIn}>Back to sign in</button></div>
           </> : <>
           <label className="field">
-            <span>Username</span>
+            <span className="sr-only">Username</span>
             <div className="lg-in"><Icon name="user" size={18} />
-              <input name="username" autoComplete="username" placeholder="Roll number, email or username" value={username}
+              <input name="username" autoComplete="username" placeholder="Roll Number, Email or Username" value={username}
                 onChange={(e) => { setUsername(e.target.value); setError(''); setInfo(''); }} required />
             </div>
           </label>
           <label className="field">
-            <span>Password</span>
+            <span className="sr-only">Password</span>
             <div className="pw-wrap lg-in"><Icon name="lock" size={18} />
               <input name="password" type={showPw ? 'text' : 'password'} autoComplete="current-password" placeholder="Password"
                 value={password} onChange={(e) => { setPassword(e.target.value); setError(''); setInfo(''); }} required />
@@ -133,18 +117,24 @@ export default function LoginPage() {
               </button>
             </div>
           </label>
-          <div className="lg-row-right">
+          <div className="lg-row">
+            <label className="lg-remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me</label>
             <button type="button" className="lg-forgot" onClick={() => { setInfo('Contact your administrator to reset your password.'); setError(''); }}>
-              Forgot Password?
+              Forgot password?
             </button>
           </div>
           </>}
           <button className="btn btn-primary btn-block lg-submit" type="submit" disabled={busy}>
-            {okName ? <><Icon name="check" size={16} /> Welcome, {okName}</> : busy ? <><span className="spin" /> {mustChange ? 'Saving…' : 'Signing in…'}</> : <>{mustChange ? 'Save and continue' : 'Continue'} <span aria-hidden="true">→</span></>}
+            {okName ? <><Icon name="check" size={16} /> Welcome, {okName}</> : busy ? <><span className="spin" /> {mustChange ? 'Saving…' : 'Signing in…'}</> : <>{mustChange ? 'Save and continue' : 'Continue'} <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="m12 5 7 7-7 7" /></svg></>}
           </button>
           <p className="lg-note">Facing an issue? Contact <a href="mailto:23r21a66h5@mlrit.ac.in">23r21a66h5@mlrit.ac.in</a></p>
         </form>
       </main>
+
+      <footer className="lg-foot">
+        <span>© {new Date().getFullYear()} Arundathi Institute of Medical Sciences, Hyderabad</span>
+        <span><Icon name="lock" size={15} /> CampusHub AIMS • Official Portal</span>
+      </footer>
     </div>
   );
 }

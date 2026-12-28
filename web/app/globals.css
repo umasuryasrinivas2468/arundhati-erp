@@ -498,118 +498,91 @@ button.ld-item, .ld-item[data-drill], .ld-item[data-leave] { cursor: pointer; }
   .ld-actions .ld-spacer { display: none; }
 }
 
-/* ============ login — CampusHub AIMS (soft, centered) ============ */
-  /* Login palette follows the chosen accent (--primary), so the colour picker recolours the whole screen. */
+/* ============ login: campus photo, logo and accreditations on top, card on the right ============ */
+  /* Always light: it sits on a daytime photo. Replace public/login-bg.jpg to change the picture. */
   .lg-page {
-    --lg-bg: #e2e5e9;
-    --lg-card: #ffffff;
-    --lg-field: color-mix(in srgb, var(--primary) 4%, #f7f8f9);
-    --lg-border: color-mix(in srgb, var(--primary) 12%, #e3e7ea);
-    --lg-text: var(--text);
-    --lg-muted: var(--muted);
-    --lg-accent: var(--primary);
-    --lg-accent-ink: color-mix(in srgb, var(--primary) 82%, #000);
-    --lg-accent-soft: color-mix(in srgb, var(--primary) 13%, #ffffff);
-    min-height: 100vh; display: grid; place-items: center; padding: 48px 20px;
-    color: var(--lg-text);
-    background: linear-gradient(color-mix(in srgb, var(--lg-bg) 82%, transparent), color-mix(in srgb, var(--lg-bg) 82%, transparent)), url('/login-bg.jpg') center/cover no-repeat fixed; /* campus photo under a veil */
+    --text: #141824; --muted: rgba(0,0,0,.55); color-scheme: light;
+    --lg-accent: #4f46e5;
+    --lg-accent-soft: #e8e7fc;
+    min-height: 100vh; display: flex; flex-direction: column;
+    color: var(--text);
+    /* shade for the footer text, the photo, then its own sky carried across (the colours of the photo's top row) */
+    --lg-shade: linear-gradient(transparent 78%, rgba(8,20,35,.5));
+    --lg-sky: linear-gradient(90deg, #93bef1, #a3ccf8 19%, #b7d9fc 40%, #b8dbfb 62%, #a6cdf8);
+    background: var(--lg-shade) fixed, url('/login-bg.jpg') center bottom / cover no-repeat fixed, var(--lg-sky);
   }
-  :root[data-theme="dark"] .lg-page {
-    --lg-bg: #151b23;
-    --lg-card: color-mix(in srgb, var(--primary) 6%, #161e26);
-    --lg-field: color-mix(in srgb, var(--primary) 6%, #141b22);
-    --lg-border: color-mix(in srgb, var(--primary) 16%, #283440);
-    --lg-text: var(--text);
-    --lg-muted: var(--muted);
-    --lg-accent: var(--primary);
-    --lg-accent-ink: color-mix(in srgb, var(--primary) 72%, #fff);
-    --lg-accent-soft: color-mix(in srgb, var(--primary) 20%, #0f151b);
+  /* On ordinary desktop windows the whole building shows: full width, on the ground, sky above for the logos. */
+  @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 8/3) {
+    .lg-page { background-size: auto, 100% auto, auto; } /* the shade, the photo, the sky */
   }
-
-  .lg-tools { position: fixed; top: 20px; right: 20px; z-index: 20; display: flex; gap: 10px; }
-  .lg-tools .icon-btn {
-    background: var(--lg-card); border: 1px solid var(--lg-border); color: var(--lg-muted); box-shadow: 0 1px 3px rgba(30,45,60,.08);
-  }
-  .lg-tools .icon-btn:hover { background: var(--lg-accent-soft); color: var(--lg-accent-ink); }
-  .lg-tools .accent-dot .accent-chip { box-shadow: 0 0 0 2px var(--lg-card), 0 0 0 3px var(--lg-border); }
-
-  .lg-wrap { width: min(440px, 100%); animation: fade .4s ease-out; }
+  .lg-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 64px; }
+  .lg-logo { height: 64px; width: auto; max-width: 100%; }
+  .lg-marks { display: flex; align-items: center; gap: 32px; margin: 0; padding: 0; list-style: none; }
+  .lg-marks img { display: block; height: 56px; width: auto; }
+  .lg-wrap { flex: 1; display: flex; align-items: center; justify-content: flex-end; padding: 40px 64px; animation: fade .4s ease-out; }
   .lg-card {
-    background: color-mix(in srgb, var(--lg-card) 92%, transparent); backdrop-filter: blur(14px); border: 1px solid var(--lg-border); border-radius: 28px; padding: 36px 32px 28px;
-    box-shadow: 0 24px 60px rgba(0,0,0,.12);
+    width: min(448px, 100%); background: linear-gradient(135deg, rgba(255,255,255,.94), rgba(255,255,255,.88)); backdrop-filter: blur(40px); border: 1px solid rgba(255,255,255,.8);
+    border-radius: 24px; padding: 32px; box-shadow: 0 20px 60px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.9);
   }
-  .lg-head { text-align: center; margin-bottom: 26px; }
-  .lg-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; letter-spacing: -.025em; margin-bottom: 20px; }
-  .lg-mark { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--lg-accent); color: var(--on-primary); }
-  .lg-title { font-size: 32px; font-weight: 700; letter-spacing: -.03em; }
-  .lg-sub { margin: 6px 0 0; color: var(--lg-muted); font-size: 14px; }
+  .lg-head { text-align: center; margin-bottom: 24px; }
+  .lg-title { font-size: 36px; line-height: 40px; font-weight: 800; letter-spacing: -.025em; }
+  .lg-sub { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
   .lg-in { position: relative; }
-  .lg-in > .icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: var(--lg-muted); pointer-events: none; }
-  .lg-page .lg-in input { padding-left: 44px; }
+  .lg-in > .icon { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .lg-page .field .lg-in input { padding-left: 44px; }
   .lg-page .field { margin-bottom: 16px; }
-  .lg-page .field > span { color: var(--lg-text); font-size: 13.5px; }
-  .lg-page input {
-    background: var(--lg-field); border: 1px solid var(--lg-border); color: var(--lg-text);
-    border-radius: 14px; padding: 13px 14px;
+  .lg-page .field > span:not(.sr-only) { color: var(--text); font-size: 13.5px; }
+  .lg-page .field input {
+    height: 56px; background: #fff; border: 1px solid rgba(0,0,0,.1); color: var(--text); border-radius: 16px; padding: 0 14px; font-size: 14px; font-weight: 500;
   }
-  .lg-page input::placeholder { color: color-mix(in srgb, var(--lg-muted) 85%, transparent); }
-  .lg-page input:focus { border-color: var(--lg-accent); box-shadow: 0 0 0 3px var(--lg-accent-soft); }
+  .lg-page .field input::placeholder { color: rgba(0,0,0,.45); }
+  .lg-page .field input:focus { border-color: var(--lg-accent); box-shadow: 0 0 0 3px var(--lg-accent-soft); }
 
   .pw-wrap { position: relative; }
   .pw-wrap input { padding-right: 46px; }
-  .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--lg-muted); cursor: pointer; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; }
-  .pw-toggle:hover { background: var(--lg-accent-soft); color: var(--lg-accent-ink); }
+  .lg-page .field .pw-wrap input { padding-right: 44px; }
+  .pw-toggle { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); border: 0; background: none; color: var(--muted); cursor: pointer; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; }
+  .pw-toggle:hover { background: var(--lg-accent-soft); color: var(--lg-accent); }
 
-  .lg-row-right { display: flex; justify-content: flex-end; margin: -4px 0 16px; }
-  .lg-forgot { border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--lg-accent-ink); cursor: pointer; padding: 2px; }
+  .lg-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0 18px; }
+  .lg-remember { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: rgba(0,0,0,.7); cursor: pointer; }
+  .lg-remember input { appearance: none; width: 20px; height: 20px; margin: 0; padding: 0; border: 1px solid rgba(0,0,0,.3); border-radius: 50%; background: #fff; cursor: pointer; }
+  .lg-remember input:checked { border-color: #4f46e5; background: #4f46e5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 13px no-repeat; }
+  .lg-forgot { border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: #4338ca; cursor: pointer; padding: 2px; }
   .lg-forgot:hover { text-decoration: underline; }
 
   .lg-err { display: flex; gap: 8px; align-items: center; background: #fdecec; color: #b4454a; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
-  .lg-info { display: flex; gap: 8px; align-items: center; background: var(--lg-accent-soft); color: var(--lg-accent-ink); border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
-  :root[data-theme="dark"] .lg-err { background: #39201f; color: #e59a9d; }
+  .lg-info { display: flex; gap: 8px; align-items: center; background: var(--lg-accent-soft); color: #3730a3; border-radius: 12px; padding: 10px 12px; font-size: 13px; font-weight: 600; margin-bottom: 16px; }
   .lg-card.shake { animation: shake .45s cubic-bezier(.36,.07,.19,.97); }
   .lg-card.shake input { border-color: #c47479; }
   @keyframes shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-8px); } 40%, 60% { transform: translateX(8px); } }
 
-  .lg-page .lg-submit { margin-top: 2px; min-height: 48px; font-size: 15px; border-radius: 99px; }
+  .lg-page .btn.btn-primary.lg-submit { height: 56px; gap: 8px; font-size: 14px; border-radius: 99px; color: #fff; background: linear-gradient(90deg, #4f46e5, #3b82f6); box-shadow: 0 10px 15px -3px rgba(99,102,241,.3), 0 4px 6px -4px rgba(99,102,241,.3); }
+  .lg-page .btn.btn-primary.lg-submit:hover:not(:disabled) { transform: translateY(-2px); }
   .lg-submit .spin { width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .lg-demo { width: 100%; }
-  .lg-demo-toggle {
-    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
-    background: none; border: 0; font: inherit; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--lg-muted); padding: 4px;
-  }
-  .lg-demo-toggle:hover { color: var(--lg-accent-ink); }
-  .demo-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; animation: fade .25s ease-out; }
-  .demo-card {
-    display: flex; gap: 11px; align-items: center; text-align: left; font: inherit; color: var(--lg-text); cursor: pointer;
-    background: var(--lg-card); border: 1px solid var(--lg-border); border-radius: 14px; padding: 11px 12px; position: relative; overflow: hidden;
-    transition: border-color .15s, transform .15s, box-shadow .15s;
-  }
-  .demo-card:hover { border-color: var(--lg-accent); transform: translateY(-2px); box-shadow: 0 6px 16px rgba(30,45,60,.1); }
-  .demo-card:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
-  /* Softened, muted role tints for the login demo chips. */
-  .lg-page .role-admin { --rc: #7b8794; } .lg-page .role-principal { --rc: #8f82b0; }
-  .lg-page .role-dean { --rc: #6c84ad; } .lg-page .role-hod { --rc: #bb9470; }
-  .lg-page .role-faculty { --rc: #6fa394; } .lg-page .role-student { --rc: #74a0b8; }
-  .demo-card .rc { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff; background: var(--rc); }
-  .demo-card b { display: block; font-size: 13px; }
-  .demo-card small { display: block; color: var(--lg-muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .demo-card > span:last-child { min-width: 0; }
-  .demo-card.go { border-color: var(--rc); }
-  .demo-card.go::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; background: var(--rc); animation: grow .7s ease-out forwards; }
-  @keyframes grow { from { width: 0; } to { width: 100%; } }
+  .lg-note { text-align: center; font-size: 12px; line-height: 1.6; color: var(--muted); margin: 24px 0 0; }
+  .lg-note a { color: #4338ca; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
-  .lg-note { text-align: center; font-size: 12.5px; color: var(--lg-muted); margin: 18px 0 0; }
-  .lg-note a { color: var(--lg-accent-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-  .lg-note a:hover { color: var(--lg-accent); }
+  .lg-foot { display: flex; justify-content: space-between; gap: 4px; flex-wrap: wrap; margin: 0; padding: 16px 64px; font-size: 12px; color: rgba(255,255,255,.9); text-shadow: 0 1px 3px rgba(0,0,0,.55); }
+  .lg-foot span { display: inline-flex; align-items: center; gap: 8px; }
 
-  @media (max-width: 480px) {
-    .lg-page { padding: 32px 16px; }
+  @media (max-width: 1023px) {
+    .lg-top { padding: 12px 40px; }
+    .lg-logo { height: 48px; }
+    .lg-marks { gap: 16px; }
+    .lg-marks img { height: 44px; }
+    .lg-wrap { justify-content: center; padding: 40px; }
+    .lg-foot { padding: 16px 40px; }
+  }
+  @media (max-width: 639px) {
+    .lg-top { justify-content: center; padding: 12px 16px; background: rgba(255,255,255,.82); }
+    .lg-marks img { height: 32px; }
+    .lg-wrap { padding: 24px; }
     .lg-card { padding: 28px 20px 24px; }
-    .lg-title { font-size: 27px; }
-    .demo-grid { grid-template-columns: 1fr; }
+    .lg-title { font-size: 30px; line-height: 36px; }
+    .lg-foot { justify-content: center; padding: 16px 24px; }
   }
 
 /* ============ faculty portal ============ */
@@ -1168,8 +1141,9 @@ tbody tr:hover { background: var(--quiet); }
 .co-card { padding: 0; overflow: hidden; }
 .co-card > header { padding: 16px; border-bottom: 1px solid var(--border); }
 .co-card > header p { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
-.co-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); margin: 0 -1px -1px 0; padding: 0; list-style: none; }
-.co-list li { padding: 14px 16px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.co-list { margin: 0; padding: 0; list-style: none; }
+.co-list li { padding: 14px 16px; font-size: 12px; color: var(--muted); }
+.co-list li + li { border-top: 1px solid var(--border); }
 .co-list b { display: block; margin: 2px 0; font-size: 14px; font-weight: 600; color: var(--text); }
 
 @media (max-width: 1000px) { .sd-top, .sd-mid, .half { grid-template-columns: minmax(0, 1fr); } }
