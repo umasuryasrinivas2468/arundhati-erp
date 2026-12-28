@@ -180,7 +180,8 @@ function visibleTo(a, u) {
 }
 function view(db, me) {
   if (me.role === 'admin') return db;
-  if (LEADERS.includes(me.role)) return { ...db, users: db.users.map(noPassword) };
+  // PAN and Aadhaar: HR and admin only.
+  if (LEADERS.includes(me.role)) return { ...db, users: db.users.map(noPassword), documents: (db.documents || []).filter((d) => !ID_DOCS.includes(d.type)) };
   if (me.role === 'hr') {
     // HR: every staff record (no passwords, no students), staff attendance and leave, all HR records.
     const staff = new Set(db.users.filter(isStaffUser).map((u) => u.empId));
@@ -213,6 +214,7 @@ function view(db, me) {
 }
 
 // ---------- what each role may write ----------
+const ID_DOCS = ['PAN', 'Aadhaar'];
 // A change-set is { <collection>: { put: [items], del: [keys] }, institution? }: what the browser
 // changed since its last sync (diff() in lib/erp.js, same keys). Items are matched by these keys:
 const KEY = {
@@ -376,7 +378,7 @@ async function handle(req, op) {
     const me = await who();
     if (!me) return signedOut();
     const item = kind && await getById(kind.coll, id);
-    const allowed = item && (LEADERS.includes(me.role) || me.role === 'hr' || item.empId === me.empId);
+    const allowed = item && (ID_DOCS.includes(item.type) ? ['hr', 'admin'].includes(me.role) : LEADERS.includes(me.role) || me.role === 'hr' || item.empId === me.empId);
     const f = allowed && item[kind.field];
     if (!f?.url) return json(404, { ok: false, error: 'Not found' });
     const r = await storage(hrPath(q.get('kind'), id));

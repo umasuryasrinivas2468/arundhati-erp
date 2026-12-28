@@ -216,7 +216,7 @@ try {
   assert.equal((await call('/file?kind=doc&id=D1', { sid: hr })).j, '%PDF-1.4 pan');
   assert.equal((await call('/file?kind=doc&id=D1', { sid: fac })).status, 404);
   const f2s = await login('fac2', 'newpw'); assert.ok(f2s); // set by the admin
-  assert.equal((await call('/file?kind=doc&id=D1', { sid: f2s })).j, '%PDF-1.4 pan');
+  assert.equal((await call('/file?kind=doc&id=D1', { sid: f2s })).status, 404); // PAN / Aadhaar: HR and admin only
   r = await call('/db', { sid: fac }); assert.deepEqual([r.j.db.reviews, r.j.db.documents], [[], []]);
 
   step = 'regularizations';
