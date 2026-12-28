@@ -41,6 +41,7 @@ const c = new pg.Client({ connectionString: URL_ }); await c.connect();
 await c.query(fs.readFileSync(new URL('../db/001_schema.sql', import.meta.url), 'utf8'));
 await c.query(fs.readFileSync(new URL('../db/006_api.sql', import.meta.url), 'utf8')); // the functions lib/store.js calls
 await c.query(fs.readFileSync(new URL('../db/013_biometric_punches.sql', import.meta.url), 'utf8'));
+await c.query(fs.readFileSync(new URL('../db/016_rating_out_of_10.sql', import.meta.url), 'utf8'));
 {
   const known = new Set(users.map((u) => u.empId)), rows = {};
   const add = (t, r) => (rows[t] = rows[t] || []).push(...r);
@@ -208,11 +209,11 @@ try {
   await put(hr, {
     documents: { put: [{ id: 'D1', empId: 'F2', type: 'PAN', title: 'ABCDE1234F', file: { name: 'pan.pdf', dataUrl: pdfUrl }, by: 'HR1', at: '2026-11-30' },
       { id: 'D2', empId: 'S1', type: 'PAN', title: 'student', file: null }] },
-    reviews: { put: [{ id: 'R1', empId: 'F2', period: '2025-26', rating: 9, comments: 'Good', by: 'HR1', at: '2026-11-30' }] },
+    reviews: { put: [{ id: 'R1', empId: 'F2', period: '2025-26', rating: 12, comments: 'Good', by: 'HR1', at: '2026-11-30' }] },
   }, null);
   await fresh();
   assert.deepEqual(find('documents', 'D1').file, { name: 'pan.pdf', size: 12, type: 'application/pdf', url: '/api/file?kind=doc&id=D1' });
-  assert.equal(find('documents', 'D2'), undefined); assert.equal(find('reviews', 'R1').rating, 5);
+  assert.equal(find('documents', 'D2'), undefined); assert.equal(find('reviews', 'R1').rating, 10);
   assert.equal((await call('/file?kind=doc&id=D1', { sid: hr })).j, '%PDF-1.4 pan');
   assert.equal((await call('/file?kind=doc&id=D1', { sid: fac })).status, 404);
   const f2s = await login('fac2', 'newpw'); assert.ok(f2s); // set by the admin

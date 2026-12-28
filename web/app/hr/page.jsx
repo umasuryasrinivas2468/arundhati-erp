@@ -34,7 +34,7 @@ const go = (section, key, patch) => { if (key) mem[key] = { ...(mem[key] || {}),
 const deptCode = (u) => u?.dept || '—';
 const typeLabel = (t) => t || 'full-time';
 const StatusPill = ({ u }) => { const m = H.statusMeta(H.empStatus(u)); return <span className={`badge badge-${m.tone}`}>{m.id}</span>; };
-const Stars = ({ n }) => <span className="stars" title={`${n} of 5`}>{'★'.repeat(n)}{'☆'.repeat(5 - n)}</span>;
+const Rating = ({ n }) => <b>{n} / 10</b>;
 const nz = (n, cls) => (n ? <span className={cls}>{n}</span> : <span className="muted">0</span>);
 const Person = ({ u, sub }) => (
   <button type="button" className="person-cell link-reset" onClick={() => openEmployee(u.empId)}>
@@ -401,14 +401,14 @@ function EmpReviews({ u }) {
         {err ? <div className="form-error"><Icon name="alert" size={16} /> {err}</div> : null}
         <div className="grid-2">
           <label className="field"><span>Review period *</span><input value={v.period} onChange={(e) => setV({ ...v, period: e.target.value })} placeholder="e.g. 2025–26" /></label>
-          <label className="field"><span>Rating *</span><select value={v.rating} onChange={(e) => setV({ ...v, rating: e.target.value })}><option value="">Choose…</option>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} — {['', 'Unsatisfactory', 'Needs improvement', 'Meets expectations', 'Exceeds expectations', 'Outstanding'][n]}</option>)}</select></label>
+          <label className="field"><span>Rating *</span><select value={v.rating} onChange={(e) => setV({ ...v, rating: e.target.value })}><option value="">Choose…</option>{[10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} / 10</option>)}</select></label>
         </div>
         <label className="field"><span>Comments</span><textarea rows={3} value={v.comments} onChange={(e) => setV({ ...v, comments: e.target.value })} /></label>
         <button className="btn btn-primary" type="submit"><Icon name="plus" size={16} /> Add review</button>
       </form>
       {list.length ? list.map((r) => (
         <div className="req" key={r.id}>
-          <div><h4>{r.period} · <Stars n={r.rating} /></h4><div className="meta">by {ERP.users.byEmp(r.by)?.name || r.by || '—'} · {F.date(r.at)}</div>{r.comments ? <p>{r.comments}</p> : null}</div>
+          <div><h4>{r.period} · <Rating n={r.rating} /></h4><div className="meta">by {ERP.users.byEmp(r.by)?.name || r.by || '—'} · {F.date(r.at)}</div>{r.comments ? <p>{r.comments}</p> : null}</div>
           <button className="icon-btn" title="Delete review" aria-label="Delete review" onClick={() => confirmBox('Delete review?', 'This cannot be undone.', { okLabel: 'Delete', tone: 'danger' }).then((ok) => ok && ERP.reviews.remove(r.id))}><Icon name="trash" size={16} /></button>
         </div>
       )) : <Empty msg="No reviews yet" iconName="star" />}
@@ -481,7 +481,7 @@ function Performance() {
           { key: 'empId', label: 'Employee', sort: (r) => ERP.users.byEmp(r.empId)?.name || r.empId, render: (r) => { const u = ERP.users.byEmp(r.empId); return u ? <Person u={u} /> : <span className="mono">{r.empId}</span>; } },
           { key: 'dept', label: 'Department', render: (r) => deptCode(ERP.users.byEmp(r.empId)) },
           { key: 'period', label: 'Period' },
-          { key: 'rating', label: 'Rating', render: (r) => <Stars n={r.rating} /> },
+          { key: 'rating', label: 'Rating', render: (r) => <Rating n={r.rating} /> },
           { key: 'comments', label: 'Comments', render: (r) => <span className="clamp-2">{r.comments || '—'}</span> },
           { key: 'at', label: 'Date', render: (r) => F.date(r.at) },
         ]}

@@ -235,7 +235,7 @@ const profile = (x) => {
 };
 const REG = { PENDING: 'Pending', DONE: ['Approved', 'Rejected'] };
 const cleanDoc = (d) => ({ id: str(d.id, 80), empId: str(d.empId, 40), type: str(d.type, 60), title: str(d.title), file: cleanFile(d.file), by: str(d.by, 40), at: str(d.at, 40) });
-const cleanReview = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), period: str(r.period, 40), rating: Math.min(5, Math.max(1, Math.round(+r.rating) || 1)), comments: str(r.comments, 2000), by: str(r.by, 40), at: str(r.at, 40) });
+const cleanReview = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), period: str(r.period, 40), rating: Math.min(10, Math.max(1, Math.round(+r.rating) || 1)), comments: str(r.comments, 2000), by: str(r.by, 40), at: str(r.at, 40) });
 const cleanReg = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), date: str(r.date, 10), reason: str(r.reason, 500), proof: cleanFile(r.proof), status: REG.PENDING, at: str(r.at, 40) });
 // Leaders (admin/principal/dean) may change anything; a password only changes when admin sets a
 // non-blank one. Everyone else: their own leave applications/cancellations, a HOD's recommend/reject

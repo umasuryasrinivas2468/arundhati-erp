@@ -522,7 +522,7 @@ const reviews = {
     const n = Number(rating);
     if (!users.byEmp(empId)) throw new Error('Unknown employee');
     if (!String(period || '').trim()) throw new Error('Enter the review period (e.g. 2025–26)');
-    if (!(n >= 1 && n <= 5)) throw new Error('Choose a rating from 1 to 5');
+    if (!(n >= 1 && n <= 10)) throw new Error('Choose a rating from 1 to 10');
     const r = { id: uid('RV'), empId, period: String(period).trim(), rating: n, comments: String(comments || '').trim(), by, at: new Date().toISOString() };
     db.reviews.push(r); save(); return r;
   },
