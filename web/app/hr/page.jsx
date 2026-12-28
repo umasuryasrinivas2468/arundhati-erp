@@ -336,6 +336,9 @@ function EmpAttendance({ u }) {
   const { from, to } = H.monthRange(month);
   const { s, shift } = H.attendanceRows([u], from, to)[0];
   const recs = ERP.attendance.forEmp(u.empId, from, to);
+  const approved = ERP.leaves.forEmp(u.empId).filter((l) => l.status === ERP.LEAVE_STATE.APPROVED);
+  // The leave type (CL, AL…) of a day recorded as leave or half day.
+  const leaveOn = (r) => (r.status === 'L' || r.status === 'HD' ? approved.find((l) => l.from <= r.date && l.to >= r.date)?.type : null);
   return (
     <>
       <div className="row" style={{ justifyContent: 'space-between', marginBottom: 12 }}>
@@ -348,7 +351,7 @@ function EmpAttendance({ u }) {
         emptyText={`No attendance uploaded for ${H.monthLabel(month)}`}
         columns={[
           { key: 'date', label: 'Date', render: (r) => `${F.date(r.date)} (${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][U.parseISO(r.date).getDay()]})` },
-          { key: 'status', label: 'Status', render: (r) => ERP.STATUS[r.status]?.label || r.status },
+          { key: 'status', label: 'Status', render: (r) => <span className="row" style={{ gap: 6 }}>{ERP.STATUS[r.status]?.label || r.status}{leaveOn(r) ? <span className="badge badge-info">{leaveOn(r)}</span> : null}</span> },
           { key: 'inTime', label: 'In', render: (r) => r.inTime || '—' },
           { key: 'outTime', label: 'Out', render: (r) => r.outTime || '—' },
           { key: 'flags', label: '', noSort: true, render: (r) => { const f = H.dayFlags(r, shift); return <span className="row" style={{ gap: 6 }}>{f.late ? <span className="badge badge-warn">Late</span> : null}{f.early ? <span className="badge badge-warn">Early</span> : null}{r.regularized ? <span className="badge badge-info">Regularized</span> : null}</span>; } },
