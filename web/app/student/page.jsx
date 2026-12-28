@@ -4,6 +4,7 @@ import ERP from '@/lib/erp';
 import { passwordProblem, PASSWORD_RULES_TEXT } from '@/lib/passwordPolicy';
 import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell } from '@/components/Shell';
+import { Resources } from '@/components/Resources';
 import { openProfile } from '@/components/ProfilePanel';
 import { Icon } from '@/components/Icon';
 import { Stat, Empty, Avatar, ComingSoon, AnnouncementCard } from '@/components/ui';
@@ -350,6 +351,7 @@ export default function StudentPage() {
     { id: 'dashboard', ownTitle: true, label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     { id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <Timetable /> },
     { id: 'courses', group: 'Classes', label: 'Courses', icon: 'book', render: () => <Courses /> },
+    { id: 'resources', group: 'Classes', label: 'Learning Resources', icon: 'book', render: () => <Resources /> },
     { id: 'lms', group: 'Classes', label: 'LMS', icon: 'folder', href: LMS_URL },
     { id: 'attendance', soon: true, group: 'Classes', label: 'My Attendance', icon: 'calendar', render: () => <ComingSoon iconName="calendar" /> },
     { id: 'fees', soon: true, group: 'Campus', label: 'Fees Payment', icon: 'wallet', render: () => <ComingSoon iconName="wallet" /> }, // <Fees me={u} /> once fees are ready

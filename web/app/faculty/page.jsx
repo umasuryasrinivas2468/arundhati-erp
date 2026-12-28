@@ -8,6 +8,7 @@ import { ActiveUsers } from '@/components/ActiveUsers';
 import { TeachingTimetable, useTeaching } from '@/components/TeachingTimetable';
 import { useMyClasses } from '@/components/Coordinators';
 import { Shell, goSection } from '@/components/Shell';
+import { Resources } from '@/components/Resources';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard } from '@/components/ui';
 import { DataTable } from '@/components/DataTable';
@@ -575,6 +576,7 @@ export default function FacultyPage() {
   const sections = [
     { id: 'dashboard', ownTitle: true, label: 'Dashboard', icon: 'home', render: (u) => <Dashboard me={u} /> },
     ...(teaching ? [{ id: 'timetable', ownTitle: true, group: 'Classes', label: 'Timetable', icon: 'clock', render: () => <TeachingTimetable data={teaching} /> }] : []),
+    { id: 'resources', group: 'Classes', label: 'Learning Resources', icon: 'folder', render: () => <Resources canUpload /> },
     { id: 'attendance', group: 'Attendance & leave', label: 'My Attendance', icon: 'calendar', render: (u) => <Attendance me={u} /> },
     { id: 'apply', group: 'Attendance & leave', label: 'Apply Leave', icon: 'plus', render: (u) => <Apply me={u} /> },
     { id: 'leaves', group: 'Attendance & leave', label: 'My Leaves', icon: 'leave', render: (u) => <MyLeaves me={u} />, badge: pendingCount },

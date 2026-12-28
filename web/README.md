@@ -44,6 +44,7 @@ HTTPS and reverse-proxies to it. See the repo root `README.md` and `deploy/setup
 | `app/{faculty,hod,dean,principal,admin,student,hr}/page.jsx` | The seven role portals. |
 | `lib/hr.js` | HR calculations (late/early from each staff member's shift, days lost, leave balances, monthly leave report, leave-rules audit). The policy numbers are in `POLICY` at the top. |
 | `lib/usage.js`, `lib/usageReport.js`, `components/ActiveUsers.jsx` | Active Users report (admin, principal): usage levels, who is counted, the page. Visits are in `user_daily_activity` (`db/011`), written by `markSeen()` in `lib/store.js`. |
+| `components/Resources.jsx`, `lib/resources.js` | Learning resources (`db/015`): faculty upload for a class, its students read. Files are in the private `learning-resources` bucket. |
 | `components/Coordinators.jsx` | Class coordinators (`class_coordinators`, `db/012`): the admin picks them; they see their own students in the Active Users report; students see the name. |
 | `components/hr.jsx` | HR attachments and the staff-side attendance regularization screen (faculty + HOD portals). |
 | `app/page.jsx` | Login. |

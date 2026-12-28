@@ -394,6 +394,15 @@ export async function getTaught(empId) {
   catch (e) { if (/could not find the function|does not exist/i.test(e.message)) return []; throw e; }
 }
 
+// ---------- learning resources (db/015_learning_resources.sql) ----------
+// { items, batches, subjects } for one student or teacher (with id: that item only, if they may see it). null until db/015 is run.
+export async function loadResources(emp, id) {
+  try { return await call('erp_resources', { emp, ...(id ? { id } : {}) }); }
+  catch (e) { if (/could not find the function|does not exist/i.test(e.message)) return null; throw e; }
+}
+export const addResource = async (row) => (await call('erp_resource_add', row)).ok;
+export const deleteResource = async (id, emp) => (await call('erp_resource_delete', { id, emp })).ok;
+
 // ---------- Active Users report (db/011_user_daily_activity.sql) ----------
 // One row per user per day. The Set keeps it to one insert per user per day in this process; the table's key
 // ignores the rest (restarts). Never awaited, never throws: a failed insert must not touch the request. After a

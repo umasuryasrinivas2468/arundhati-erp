@@ -34,7 +34,8 @@ import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/rosters';
 import { clMonthLeft } from '@/lib/leaveRules';
 import { passwordProblem } from '@/lib/passwordPolicy';
-import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, getTeaching, getTaught, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches } from '@/lib/store';
+import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, getTeaching, getTaught, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches, loadResources, addResource, deleteResource } from '@/lib/store';
+import { checkResource } from '@/lib/resources';
 import { MAX_ROWS, MAX_DEVICES, cleanPunches, cleanDevices } from '@/lib/punches';
 import { LEVELS } from '@/lib/usage';
 import { coordinatorFor, studentsOf, usageReport } from '@/lib/usageReport';
@@ -78,6 +79,7 @@ async function localStorage(path, init) {
   if (!m) return new Response('{}', { status: 200 });                       // POST /bucket: nothing to create
   const file = nodePath.join(FILES_DIR, m[1], ...m[2].split('/').map(decodeURIComponent));
   if (!file.startsWith(FILES_DIR)) return new Response('Bad path', { status: 400 });
+  if (init.method === 'DELETE') { await fs.rm(file, { force: true }); return new Response('{}', { status: 200 }); }
   if (init.method === 'POST') { await fs.mkdir(nodePath.dirname(file), { recursive: true }); await fs.writeFile(file, init.body); return new Response('{}', { status: 200 }); }
   try { return new Response(await fs.readFile(file), { status: 200 }); } catch { return new Response('Not found', { status: 404 }); }
 }
@@ -121,6 +123,10 @@ async function uploadHrFile(kind, id, f) {
 }
 // Only a stored file reference may enter the state (never inline data).
 const cleanFile = (f) => (f && typeof f.url === 'string' && f.url.startsWith('/api/file?') && !f.dataUrl ? { name: f.name, size: f.size, type: f.type, url: f.url } : null);
+
+// ---------- learning resource files: private bucket, one object per resource ----------
+const LR_BUCKET = 'learning-resources';
+const lrPath = (id) => `/object/${LR_BUCKET}/${encodeURIComponent(id)}`;
 
 // ---------- sessions: "base64url(empId).expiry.hmac" in an HttpOnly cookie ----------
 const TTL = 12 * 3600;
@@ -397,6 +403,47 @@ async function handle(req, op) {
     return json(200, { ok: true, ...(await getTeaching(empId)) });
   }
 
+  // Learning resources: faculty upload and delete their own; students read their class's.
+  if (op === 'resources') {
+    const me = await who();
+    if (!me) return signedOut();
+    if (!['faculty', 'student'].includes(me.role)) return json(403, { ok: false, error: 'Learning resources are for faculty and students.' });
+    if (req.method === 'GET') {
+      const r = await loadResources(empId);
+      return json(200, { ok: true, ready: !!r, items: [], batches: [], subjects: [], ...r });
+    }
+    if (me.role !== 'faculty') return json(403, { ok: false, error: 'Only faculty can upload or delete learning resources.' });
+    if (req.method === 'DELETE') {
+      const id = new URL(req.url).searchParams.get('id') || '';
+      if (!(await deleteResource(id, empId))) return json(404, { ok: false, error: 'Not found' });
+      await storage(lrPath(id), { method: 'DELETE' });
+      return json(200, { ok: true });
+    }
+    if (req.method === 'POST') {
+      const { row, bytes, error } = checkResource(await body(req));
+      if (error) return json(400, { ok: false, error });
+      const id = crypto.randomUUID();
+      if (bytes) await putObject(LR_BUCKET, lrPath(id), bytes, row.file.type);
+      if (!(await addResource({ ...row, id, emp: empId }))) {
+        if (bytes) await storage(lrPath(id), { method: 'DELETE' });
+        return json(400, { ok: false, error: 'Unknown subject or class' });
+      }
+      return json(200, { ok: true });
+    }
+  }
+
+  // GET /api/resource-file?id=<resource id> -> its file, for whoever may see the resource
+  if (op === 'resource-file' && req.method === 'GET') {
+    const id = new URL(req.url).searchParams.get('id') || '';
+    if (!(await who())) return signedOut();
+    const f = id && (await loadResources(empId, id))?.items[0]?.file;
+    const r = f && await storage(lrPath(id));
+    if (!r?.ok) return json(404, { ok: false, error: 'Not found' });
+    const name = String(f.name).replace(/[^\w.\- ]+/g, '_');
+    const show = f.type === 'application/pdf' || f.type.startsWith('image/') ? 'inline' : 'attachment';
+    return new Response(r.body, { headers: { 'Content-Type': f.type, 'Content-Disposition': `${show}; filename="${name}"`, 'Cache-Control': 'private, max-age=3600', 'X-Content-Type-Options': 'nosniff' } });
+  }
+
   if (op === 'active-users' && req.method === 'GET') {
     const me = await who();
     if (!me) return signedOut();
@@ -498,4 +545,4 @@ async function route(req, { params }) {
   try { return await handle(req, (await params).op); }
   catch (e) { return json(500, { ok: false, error: String(e?.message || e) }); }
 }
-export { route as GET, route as PUT, route as POST };
+export { route as GET, route as PUT, route as POST, route as DELETE };
