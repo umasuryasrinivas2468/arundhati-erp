@@ -1,7 +1,12 @@
-/* Casual Leave rule: 24 CL a year (shown as "24 of 24 available", one less for each day used), and no more than
- * 2 CL in any calendar month. A leave counts in the month it starts. Approved and pending leaves count.
- * Pure (no imports) so it can be checked with plain node (test/leave.check.mjs) and used by the API route. */
-export const CL_PER_MONTH = 2;
+/* Casual Leave rule: doctors get 2 CL a month (24 a year), all other staff 1 a month (12 a year). No more than the
+ * monthly number can start in one calendar month, and unused CL does not carry into the next year. Approved and
+ * pending leaves count. Pure (no imports) so it can be checked with plain node (test/leave.check.mjs). */
+// Who is a doctor: anyone in a doctors company group (AIMS-DOCTORS, DOCTORS-2), the Principal, the Dean, HODs,
+// or a medical job title elsewhere.
+const DOCTOR_TITLE = /\b(doctor|professor|prof|tutor|resident|principal|dean|medical superintendent|urology)\b/i;
+export const isDoctor = (u) => /DOCTORS/i.test(u?.company || '') || ['principal', 'dean', 'hod'].includes(u?.role) || DOCTOR_TITLE.test(u?.designation || '');
+export const clPerMonth = (u) => (isDoctor(u) ? 2 : 1);
+export const clPerYear = (u) => clPerMonth(u) * 12;
 const COUNTED = ['Approved', 'Pending HOD', 'Pending Principal'];
 const ym = (isoDate) => String(isoDate).slice(0, 7);
 
@@ -10,5 +15,5 @@ export const clInMonth = (leaves, empId, isoDate, exceptId = null) =>
   leaves.filter((l) => l.empId === empId && l.type === 'CL' && l.id !== exceptId && COUNTED.includes(l.status) && ym(l.from) === ym(isoDate))
     .reduce((s, l) => s + l.days, 0);
 
-// CL still allowed in the month of isoDate.
-export const clMonthLeft = (leaves, empId, isoDate, exceptId = null) => Math.max(0, CL_PER_MONTH - clInMonth(leaves, empId, isoDate, exceptId));
+// CL still allowed for this staff member in the month of isoDate.
+export const clMonthLeft = (leaves, user, isoDate, exceptId = null) => Math.max(0, clPerMonth(user) - clInMonth(leaves, user.empId, isoDate, exceptId));

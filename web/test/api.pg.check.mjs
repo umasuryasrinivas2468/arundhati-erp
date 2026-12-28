@@ -21,7 +21,7 @@ const users = [
   { empId: 'P1', username: 'prin', password: 'prinpw', role: 'principal', name: 'Principal' },
   { empId: 'D1', username: 'dean', password: 'deanpw', role: 'dean', name: 'Dean' },
   { empId: 'H1', username: 'hod', password: 'hodpw', role: 'hod', dept: 'PATH', name: 'Hod' },
-  { empId: 'F1', username: 'fac', password: 'facpw', role: 'faculty', dept: 'PATH', name: 'Fac', phone: '999', company: 'AIMS-COLLEGE' },
+  { empId: 'F1', username: 'fac', password: 'facpw', role: 'faculty', dept: 'PATH', name: 'Fac', phone: '999', company: 'AIMS-COLLEGE', designation: 'Professor' },
   { empId: 'F2', username: 'fac2', password: 'fac2pw', role: 'faculty', dept: 'ANAT', name: 'Fac2', company: 'AIMS-HOSPITAL' },
   { empId: 'S1', rollNo: 'S1', username: 's1', password: 's1pw', role: 'student', name: 'Stu', year: 1 },
   { empId: 'HR1', username: 'hr', password: 'hrpw', role: 'hr', name: 'HR Office' },
@@ -132,7 +132,7 @@ try {
   await put(hod, { leaves: { put: [{ ...r.j.db.leaves[0], status: 'Pending Principal', history: [{ by: 'H1' }] }, { id: 'L2', empId: 'F2', type: 'CL', from: '2026-12-01', to: '2026-12-01', days: 1, status: 'Rejected' }] } }, r.j.ver);
   await fresh(); assert.equal(find('leaves', 'L1').status, 'Pending Principal'); assert.equal(find('leaves', 'L2').status, 'Pending HOD');
 
-  step = 'CL at most 2 a month';
+  step = 'CL at most 2 a month for a doctor';
   r = await call('/db', { sid: fac });
   const cl = (id, from) => ({ id, empId: 'F1', type: 'CL', from, to: from, days: 1, status: 'Pending HOD', substitute: 'H1', history: [] });
   await put(fac, { leaves: { put: [cl('L4', '2026-12-05'), cl('L5', '2026-12-08'), cl('L6', '2027-01-04')] } }, r.j.ver);

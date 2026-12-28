@@ -11,7 +11,7 @@
  * Backend contract is UNCHANGED: GET /api/db -> { ok, db }, PUT /api/db <- { db }.
  */
 import { DEPARTMENTS } from './departments';
-import { clMonthLeft, CL_PER_MONTH } from './leaveRules';
+import { clMonthLeft, clPerMonth, clPerYear } from './leaveRules';
 
 const OLD_KEY = 'arundhati-erp-db-v1'; // where the removed offline mode kept its copy; load() clears it
 
@@ -340,9 +340,11 @@ const leaves = {
     if (user.role === 'principal') return db.leaves.filter((l) => l.status === LEAVE_STATE.PENDING_PRINCIPAL);
     return [];
   },
-  balance(empId) {
-    const year = String(new Date().getFullYear());
-    return LEAVE_TYPES.map((t) => {
+  balance(empId, year = String(new Date().getFullYear())) {
+    // Entitlements are per calendar year: unused CL lapses after 31 December.
+    const u = users.byEmp(empId);
+    return LEAVE_TYPES.map((type) => {
+      const t = type.code === 'CL' ? { ...type, quota: clPerYear(u) } : type;
       const used = db.leaves.filter((l) => l.empId === empId && l.type === t.code && l.status === LEAVE_STATE.APPROVED && l.from.startsWith(year)).reduce((s, l) => s + l.days, 0);
       const pending = db.leaves.filter((l) => l.empId === empId && l.type === t.code && [LEAVE_STATE.PENDING_HOD, LEAVE_STATE.PENDING_PRINCIPAL].includes(l.status) && l.from.startsWith(year)).reduce((s, l) => s + l.days, 0);
       return { ...t, used, pending, remaining: t.quota == null ? null : t.quota - used };
@@ -356,12 +358,12 @@ const leaves = {
     if (!days) throw new Error('Selected range has no working days');
     const overlap = db.leaves.find((l) => l.empId === empId && ![LEAVE_STATE.REJECTED, LEAVE_STATE.CANCELLED].includes(l.status) && l.from <= to && l.to >= from);
     if (overlap) throw new Error(`Overlaps with an existing leave (${fmt.date(overlap.from)} – ${fmt.date(overlap.to)})`);
-    const bal = leaves.balance(empId).find((b) => b.code === type);
+    const bal = leaves.balance(empId, from.slice(0, 4)).find((b) => b.code === type);
     if (bal.quota != null && bal.remaining - bal.pending < days) throw new Error(`Insufficient ${bal.name} balance (${bal.remaining - bal.pending} available)`);
-    // CL: no more than 2 in a calendar month (a leave counts in the month it starts).
+    // CL: monthly cap, 2 for doctors and 1 for other staff (a leave counts in the month it starts).
     if (type === 'CL') {
-      const left = clMonthLeft(db.leaves, empId, from);
-      if (days > left) throw new Error(`Casual Leave is limited to ${CL_PER_MONTH} a month: ${left} left for ${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`);
+      const left = clMonthLeft(db.leaves, u, from);
+      if (days > left) throw new Error(`Casual Leave is limited to ${clPerMonth(u)} a month: ${left} left for ${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`);
     }
     const status = u.role === 'faculty' && users.hodOf(u.dept) ? LEAVE_STATE.PENDING_HOD : LEAVE_STATE.PENDING_PRINCIPAL;
     // Faculty name a colleague to take their classes (HOD, Dean and Principal apply without one).

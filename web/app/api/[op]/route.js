@@ -286,8 +286,8 @@ function apply(stored, changes, me, ownLeaves = []) {
           // Class cover (lib/erp.js leaves.apply): a faculty member names a current faculty/HOD colleague of their department.
           const cover = me.role === 'faculty' ? stored.users.filter((u) => u.empId !== me.empId && me.dept && u.dept === me.dept && ['faculty', 'hod'].includes(u.role) && !FORMER.includes(u.status)) : [];
           const sub = cover.some((u) => u.empId === x.substitute) ? x.substitute : '';
-          // CL: no more than 2 in a calendar month (lib/leaveRules.js), counting requests already accepted in this change-set.
-          const clOk = x.type !== 'CL' || Number(x.days) <= clMonthLeft([...ownLeaves.filter((l) => !map.has(l.id)), ...map.values()], me.empId, x.from);
+          // CL: monthly cap, 2 for doctors and 1 for others (lib/leaveRules.js), counting requests already accepted in this change-set.
+          const clOk = x.type !== 'CL' || Number(x.days) <= clMonthLeft([...ownLeaves.filter((l) => !map.has(l.id)), ...map.values()], me, x.from);
           if (x.empId === me.empId && PENDING.includes(x.status) && (sub || !cover.length) && clOk) map.set(k, { ...x, substitute: sub, coverNote: str(x.coverNote), history: [] });
         }
         else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') map.set(k, { ...s, status: x.status, history: x.history });
@@ -528,11 +528,13 @@ async function handle(req, op) {
       }
     }
     const newCl = (Array.isArray(changes.leaves?.put) ? changes.leaves.put : []).some((x) => x?.type === 'CL' && x.empId === actor.empId);
+    // The write load has only id/role/department; the CL cap also needs company and designation.
+    const applicant = newCl ? await getUser(actor.empId) : null;
     const ownLeaves = newCl && !LEADERS.includes(actor.role) ? (await loadView(actor)).db.leaves.filter((l) => l.empId === actor.empId) : [];
     for (let i = 0; i < 5; i++) {
       const me = actorIn(cur.db);
       if (!me) return signedOut();
-      const ver = await save(apply(cur.db, changes, me, ownLeaves), cur.ver, cur.db);
+      const ver = await save(apply(cur.db, changes, { ...applicant, ...me }, ownLeaves), cur.ver, cur.db);
       if (ver) return json(200, { ok: true, ver, behind: !sameVer(cur.ver, clientVer) });
       cur = await loadForWrite(changes);
     }

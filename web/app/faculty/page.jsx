@@ -12,7 +12,7 @@ import { Resources } from '@/components/Resources';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard } from '@/components/ui';
 import { DataTable } from '@/components/DataTable';
-import { clMonthLeft, CL_PER_MONTH } from '@/lib/leaveRules';
+import { clMonthLeft, clPerMonth, clPerYear } from '@/lib/leaveRules';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
@@ -379,13 +379,13 @@ function Apply({ me }) {
   const toVal = (!to || to < from) ? from : to;
   const single = from && from === toVal && !util.isSunday(from);
   const effHalf = single && halfDay;
-  const b = bal.find((x) => x.code === type) || bal[0];
+  const b = bal.find((x) => x.code === type) || yearBal[0];
   const wd = (from && toVal) ? util.workingDays(from, toVal).length : 0;
   const total = (from && toVal) ? util.daysBetween(from, toVal).length : 0;
   const n = effHalf ? 0.5 : wd;
   const a = avail(b);
   // CL: no more than 2 in the month the leave starts, the same check apply() makes.
-  const monthLeft = b.code === 'CL' && from ? clMonthLeft(ERP.leaves.all(), me.empId, from) : null;
+  const monthLeft = b.code === 'CL' && from ? clMonthLeft(ERP.leaves.all(), me, from) : null;
   const overMonth = monthLeft != null && n > monthLeft;
   const over = (b.quota != null && n > a) || overMonth;
   const sundays = total - wd;
@@ -461,7 +461,7 @@ function Apply({ me }) {
             <span className="n">{n}</span>
             <div>
               <b>{`working day${n === 1 ? '' : 's'}${effHalf ? ' (half day)' : ''}`}</b>
-              <small>{overMonth ? `CL is limited to ${CL_PER_MONTH} a month — ${monthLeft} left for that month` : over ? `Exceeds your ${b.code} balance of ${a}` : (from && toVal ? `${fmt.date(from)}${from !== toVal ? ` → ${fmt.date(toVal)}` : ''}${sundays ? ` · ${sundays} Sunday${sundays > 1 ? 's' : ''} excluded` : ''}` : 'Pick your dates')}</small>
+              <small>{overMonth ? `CL is limited to ${clPerMonth(me)} a month — ${monthLeft} left for that month` : over ? `Exceeds your ${b.code} balance of ${a}` : (from && toVal ? `${fmt.date(from)}${from !== toVal ? ` → ${fmt.date(toVal)}` : ''}${sundays ? ` · ${sundays} Sunday${sundays > 1 ? 's' : ''} excluded` : ''}` : 'Pick your dates')}</small>
             </div>
           </div>
           {cover.length ? (
@@ -499,7 +499,7 @@ function Apply({ me }) {
               <li>You can cancel a request while it is still pending.</li>
               <li>On Duty (OD) is for conferences, camps and official work.</li>
               <li>Choose a colleague from your department to take your classes.</li>
-              <li>Casual Leave: 24 a year, at most {CL_PER_MONTH} in a month.</li>
+              <li>Casual Leave: {clPerYear(me)} a year, at most {clPerMonth(me)} in a month. Unused leave does not carry to next year.</li>
             </ul>
           </div>
         </div>

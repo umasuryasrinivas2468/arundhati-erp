@@ -8,7 +8,7 @@ import { DataTable } from './DataTable';
 import { openModal, confirmBox } from './Modal';
 import { toast } from './Toast';
 import { downloadXlsx } from '@/lib/xlsx';
-import { clMonthLeft, CL_PER_MONTH } from '@/lib/leaveRules';
+import { clMonthLeft, clPerMonth } from '@/lib/leaveRules';
 
 import {
   PENDING, LIVE, STAFF_ROLES, TYPE_TONE, DOW, MONTHS_LONG,
@@ -560,7 +560,7 @@ export function MyLeave({ me }) {
   const b = bal.find((x) => x.code === type);
   const avail = b.quota == null ? null : b.remaining - b.pending;
   // CL: no more than 2 in the month the leave starts, the same check apply() makes.
-  const monthLeft = b.code === 'CL' && from ? clMonthLeft(ERP.leaves.all(), me.empId, from) : null;
+  const monthLeft = b.code === 'CL' && from ? clMonthLeft(ERP.leaves.all(), me, from) : null;
 
   const submit = (e) => {
     e.preventDefault();
@@ -615,7 +615,7 @@ export function MyLeave({ me }) {
           </div>
           <label className="ld-check"><input type="checkbox" checked={halfDay} onChange={(e) => setHalfDay(e.target.checked)} /> Half day (single date)</label>
           <label className="field"><span>Reason</span><textarea rows={3} placeholder="Brief reason for the leave" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-          <div className="ld-preview"><span className="muted small">{!valid ? <span style={{ color: 'var(--bad)' }}>Choose a valid date range</span> : <><b>{n}</b> working day{n === 1 ? '' : 's'} (Sundays excluded){avail != null ? <> · {avail} {b.code} available{n > avail ? <> — <span style={{ color: 'var(--bad)' }}>insufficient balance</span></> : null}</> : null}{monthLeft != null ? <> · {monthLeft} of {CL_PER_MONTH} CL left that month{n > monthLeft ? <> — <span style={{ color: 'var(--bad)' }}>over the monthly limit</span></> : null}</> : null}</>}</span></div>
+          <div className="ld-preview"><span className="muted small">{!valid ? <span style={{ color: 'var(--bad)' }}>Choose a valid date range</span> : <><b>{n}</b> working day{n === 1 ? '' : 's'} (Sundays excluded){avail != null ? <> · {avail} {b.code} available{n > avail ? <> — <span style={{ color: 'var(--bad)' }}>insufficient balance</span></> : null}</> : null}{monthLeft != null ? <> · {monthLeft} of {clPerMonth(me)} CL left that month{n > monthLeft ? <> — <span style={{ color: 'var(--bad)' }}>over the monthly limit</span></> : null}</> : null}</>}</span></div>
           <button className="btn btn-primary btn-block" type="submit"><Icon name="leave" size={16} /> Submit request</button>
         </form>
       </div>
