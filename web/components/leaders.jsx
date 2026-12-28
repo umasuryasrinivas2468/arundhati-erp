@@ -8,7 +8,7 @@ import { DataTable } from './DataTable';
 import { openModal, confirmBox } from './Modal';
 import { toast } from './Toast';
 import { downloadXlsx } from '@/lib/xlsx';
-import { clMonthLeft, clPerMonth } from '@/lib/leaveRules';
+import { clMonthLeft, clPerMonth, isEmergency } from '@/lib/leaveRules';
 
 import {
   PENDING, LIVE, STAFF_ROLES, TYPE_TONE, DOW, MONTHS_LONG,
@@ -226,7 +226,7 @@ export function openLeaveModal(id, { actions } = {}) {
     <>
       <div className="ld-modal-top"><Person u={u} sub={`${u.empId || l.empId} · ${u.designation}${u.dept ? ' · ' + F.deptName(u.dept) : ''}`} size={42} /><LeaveBadge state={l.status} /></div>
       <div className="ld-kv">
-        <div><small>Type</small><b>{F.leaveName(l.type)}</b></div>
+        <div><small>Type</small><b>{F.leaveName(l.type)}{isEmergency(l) ? ' · Emergency' : ''}</b></div>
         <div><small>Dates</small><b>{dateRange(l)}</b></div>
         <div><small>Working days</small><b>{l.halfDay ? 'Half day (0.5)' : l.days}</b></div>
         <div><small>Applied</small><b>{F.dateTime(l.appliedAt)}</b></div>
@@ -365,7 +365,7 @@ export function ApprovalQueue({ me, onAct }) {
     const recBy = rec && ERP.users.byEmp(rec.by);
     return (
       <article className="ld-lcard" key={l.id}>
-        <div className="ld-lcard-head"><Person u={u} sub={`${u.designation}${u.dept ? ' · ' + u.dept : ''} · applied ${F.ago(l.appliedAt)}`} size={42} /><div className="ld-tags"><TypeBadge code={l.type} />{soon ? <span className="ld-soon">{soon}</span> : null}</div></div>
+        <div className="ld-lcard-head"><Person u={u} sub={`${u.designation}${u.dept ? ' · ' + u.dept : ''} · applied ${F.ago(l.appliedAt)}`} size={42} /><div className="ld-tags"><TypeBadge code={l.type} />{isEmergency(l) ? <span className="ld-soon">Emergency</span> : null}{soon ? <span className="ld-soon">{soon}</span> : null}</div></div>
         <div className="ld-facts">
           <div><small>Dates</small><b>{dateRange(l)}</b></div>
           <div><small>Days</small><b>{l.halfDay ? '½' : l.days}</b></div>

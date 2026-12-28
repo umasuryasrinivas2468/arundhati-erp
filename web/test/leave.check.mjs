@@ -1,6 +1,6 @@
 // node test/leave.check.mjs — the Casual Leave rule: doctors 2 CL a month, other staff 1 (no database).
 import assert from 'node:assert/strict';
-import { clInMonth, clMonthLeft, clPerMonth, clPerYear } from '../lib/leaveRules.js';
+import { clInMonth, clMonthLeft, clPerMonth, clPerYear, isEmergency } from '../lib/leaveRules.js';
 
 const F1 = { empId: 'F1', company: 'AIMS-DOCTORS' };
 
@@ -26,3 +26,9 @@ assert.equal(clPerMonth({ company: 'DOCTORS-2' }), 2);
 assert.equal(clPerMonth({ company: 'AIMS-COLLEGE', designation: 'Staff Nurse' }), 1);
 
 console.log('leave rules OK');
+
+// Emergency leave: applied on or after the first leave day.
+assert.equal(isEmergency({ from: '2026-03-10', appliedAt: '2026-03-10T12:00:00' }), true);
+assert.equal(isEmergency({ from: '2026-03-10', appliedAt: '2026-03-12T12:00:00' }), true);
+assert.equal(isEmergency({ from: '2026-03-10', appliedAt: '2026-03-09T12:00:00' }), false);
+console.log('emergency rule OK');

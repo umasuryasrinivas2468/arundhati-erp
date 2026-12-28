@@ -7,6 +7,9 @@ const DOCTOR_TITLE = /\b(doctor|professor|prof|tutor|resident|principal|dean|med
 export const isDoctor = (u) => /DOCTORS/i.test(u?.company || '') || ['principal', 'dean', 'hod'].includes(u?.role) || DOCTOR_TITLE.test(u?.designation || '');
 export const clPerMonth = (u) => (isDoctor(u) ? 2 : 1);
 export const clPerYear = (u) => clPerMonth(u) * 12;
+// Emergency leave: applied on the day it starts, or after it.
+const localDay = (at) => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+export const isEmergency = (l) => !!l.appliedAt && localDay(l.appliedAt) >= l.from;
 const COUNTED = ['Approved', 'Pending HOD', 'Pending Principal'];
 const ym = (isoDate) => String(isoDate).slice(0, 7);
 

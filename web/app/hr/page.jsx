@@ -15,6 +15,7 @@ import { downloadXlsx } from '@/lib/xlsx';
 import { Punches } from '@/components/Punches';
 import { FileLink, FilePick, RegBadge } from '@/components/hr';
 import * as H from '@/lib/hr';
+import { isEmergency } from '@/lib/leaveRules';
 
 const U = ERP.util, F = ERP.fmt;
 
@@ -806,7 +807,7 @@ function ApprovedLeaves() {
           columns={[
             { key: 'name', label: 'Staff', sort: (r) => r.u.name, render: (r) => (ERP.users.byEmp(r.empId) ? <Person u={r.u} sub={`${r.u.empId}${r.u.designation ? ` · ${r.u.designation}` : ''}`} /> : <span className="mono">{r.empId}</span>) },
             { key: 'dept', label: 'Dept', sort: (r) => r.u.dept || '', render: (r) => deptCode(r.u) },
-            { key: 'type', label: 'Type', sort: (r) => r.l.type, render: (r) => <span title={F.leaveName(r.l.type)}>{r.l.type}{r.l.halfDay ? ' · ½' : ''}</span> },
+            { key: 'type', label: 'Type', sort: (r) => r.l.type, render: (r) => <span title={F.leaveName(r.l.type)}>{r.l.type}{r.l.halfDay ? ' · ½' : ''}{isEmergency(r.l) ? <span className="badge badge-warn">Emergency</span> : null}</span> },
             { key: 'dates', label: 'Leave dates', sort: (r) => r.l.from, render: (r) => dates(r.l) },
             { key: 'days', label: 'Days', align: 'right', sort: (r) => r.l.days, render: (r) => r.l.days },
             { key: 'reason', label: 'Reason', noSort: true, render: (r) => <span className="clamp-2">{r.l.reason || '—'}</span> },
