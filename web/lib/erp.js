@@ -387,7 +387,7 @@ const leaves = {
     if (action === 'reject') {
       l.status = LEAVE_STATE.REJECTED;
       l.history.push({ by: actor.empId, role: actor.role, action: 'Rejected', remark, at });
-      notify(l.empId, `Your ${l.type} leave from ${fmt.date(l.from)} was rejected by ${actor.designation}`, { sub: remark, link: leaveLink(l.empId) });
+      notify(l.empId, `Your ${l.type} leave from ${fmt.date(l.from)} was rejected by ${actor.designation || actor.name}`, { sub: remark, link: leaveLink(l.empId) });
     } else if (actor.role === 'hod') {
       l.status = LEAVE_STATE.PENDING_PRINCIPAL;
       l.history.push({ by: actor.empId, role: actor.role, action: 'Recommended', remark, at });

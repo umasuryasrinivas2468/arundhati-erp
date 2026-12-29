@@ -562,7 +562,7 @@ function Staff({ me }) {
 
   const removeUser = async (u) => {
     if (u.empId === me.empId) return;
-    const ok = await confirmBox(`Delete ${u.name}?`, `${u.empId} · ${u.designation}. They will no longer be able to sign in. Existing attendance and leave records are kept.`, { okLabel: 'Delete user', tone: 'danger' });
+    const ok = await confirmBox(`Delete ${u.name}?`, `${u.empId}${u.designation ? ` · ${u.designation}` : ''}. They will no longer be able to sign in. Existing attendance and leave records are kept.`, { okLabel: 'Delete user', tone: 'danger' });
     if (!ok) return;
     ERP.users.remove(u.empId);
     toast(`${u.name} removed`);
@@ -638,7 +638,7 @@ function UserForm({ u, me, onClose }) {
     if (!d.name) return fail('Full name is required.');
     if (!d.username || /\s/.test(d.username)) return fail('Username is required and cannot contain spaces.');
     if ((!edit || d.password) && (!d.password || d.password.length < 4)) return fail('Password must be at least 4 characters.');
-    if (!d.designation) return fail('Designation is required.');
+    if (['faculty', 'hod'].includes(d.role) && !d.designation) return fail('Designation is required for faculty and HODs.');
     if (['faculty', 'hod'].includes(d.role) && !d.dept) return fail('Faculty and HODs must belong to a department.');
     if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) return fail('Email address looks invalid.');
     const clash = ERP.users.all().find((x) => x.username.toLowerCase() === d.username && x.empId !== (edit ? u.empId : null));
@@ -663,7 +663,7 @@ function UserForm({ u, me, onClose }) {
         <label className="field"><span>Password{edit ? '' : ' *'}</span><input value={v.password || ''} autoComplete="off" placeholder={edit ? 'leave blank to keep the current one' : 'min 4 characters'} onChange={(e) => set('password', e.target.value)} /></label>
         <label className="field"><span>Role *</span><select value={v.role} onChange={(e) => onRole(e.target.value)}>{['faculty', 'hod', 'hr', 'dean', 'principal', 'admin'].map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></label>
         <label className="field"><span>Department</span><select value={v.dept || ''} disabled={!needsDept} onChange={(e) => set('dept', e.target.value)}><option value="">— None —</option>{ERP.DEPARTMENTS.map((d) => <option key={d.code} value={d.code}>{d.name}</option>)}</select></label>
-        <label className="field"><span>Designation *</span><input value={v.designation} placeholder="e.g. Assistant Professor" list="desig-list" onChange={(e) => set('designation', e.target.value)} /></label>
+        <label className="field"><span>Designation{needsDept ? ' *' : ''}</span><input value={v.designation} placeholder="e.g. Assistant Professor" list="desig-list" onChange={(e) => set('designation', e.target.value)} /></label>
         <label className="field"><span>Email</span><input type="email" value={v.email || ''} placeholder="name@arundhati.edu" onChange={(e) => set('email', e.target.value)} /></label>
       </div>
       <datalist id="desig-list">{DESIGNATIONS.map((d) => <option key={d} value={d} />)}</datalist>
