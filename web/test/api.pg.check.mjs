@@ -112,6 +112,11 @@ try {
   assert.deepEqual(fv.announcements.map((a) => a.id).sort(), ['A4', 'A5']); assert.equal(fv.users.find((u) => u.empId === 'F2').phone, undefined);
   assert.equal((await call(`/db?since=${encodeURIComponent(fver)}`, { sid: fac })).j.same, true);
 
+  step = 'only the admin username is an admin';
+  const other = dbFromTables({ settings: [], users: [{ emp_id: 'C1', username: 'c1', name: 'x', role: 'admin' }, { emp_id: 'ADM001', username: 'admin', name: 'x', role: 'admin' }] }).users;
+  assert.deepEqual(other.map((u) => u.role), ['faculty', 'admin']);
+  assert.equal(rowsFor('users', [{ empId: 'C1', username: 'c1', name: 'x', role: 'admin' }]).rows[0].role, 'faculty');
+
   step = 'faculty writes limited';
   await put(fac, {
     users: { put: [{ ...users[4], role: 'admin' }], del: ['ADM001'] }, attendance: { del: ['F2|2026-11-01'] },

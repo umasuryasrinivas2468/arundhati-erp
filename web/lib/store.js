@@ -131,16 +131,20 @@ function toRow(spec, x) {
 }
 
 // ---------- special cases ----------
+// The admin portal belongs to the 'admin' login only: any other account marked admin is an ordinary staff (faculty portal) account.
+const portalRole = (role, username) => (role === 'admin' && String(username).toLowerCase() !== 'admin' ? 'faculty' : role);
 function userFromRow(r, batchById) {
   const u = fromRow(SPEC.users, r), b = r.batch_id && batchById.get(r.batch_id);
   if (b) { u.batch = b.label; u.year = b.study_year; if (COURSE[b.program_id]) u.course = COURSE[b.program_id]; }
   if (r.status && r.status !== 'active') u.status = r.status;
+  u.role = portalRole(u.role, u.username);
   return u;
 }
 // -> { row, batch } ; batch is the batches row to make sure exists (or null)
 function userToRow(x) {
   const row = toRow(SPEC.users, x), b = parseBatch(x.batch);
   row.status = x.status || 'active';
+  row.role = portalRole(row.role, row.username);
   row.program_id = b?.program_id ?? null; row.batch_id = b?.id ?? null;
   if (b) for (const k of ['batch', 'year', 'course']) delete row.extra[k];
   return { row, batch: b };
@@ -219,7 +223,7 @@ export async function version() {
 }
 
 // ---------- scoped reads: each request fetches only the rows it needs ----------
-const minUser = (r) => ({ empId: r.emp_id, username: r.username, role: r.role, dept: r.dept_id ?? null, ...(r.status !== 'active' ? { status: r.status } : {}) });
+const minUser = (r) => ({ empId: r.emp_id, username: r.username, role: portalRole(r.role, r.username), dept: r.dept_id ?? null, ...(r.status !== 'active' ? { status: r.status } : {}) });
 
 // One signed-in user (full record), or null.
 export async function getUser(empId) {
