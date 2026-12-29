@@ -122,7 +122,7 @@ create table if not exists leave_types (
   name  text not null,
   quota numeric(5,1)                           -- null = unlimited
 );
-insert into leave_types values ('CL','Casual Leave',24),('AL','Annual Leave',8),('OD','On Duty',null),('LOP','Loss of Pay',null)
+insert into leave_types values ('CL','Casual Leave',24),('CCL','Compensatory Casual Leave',null),('AL','Annual Leave',8),('OD','On Duty',null),('LOP','Loss of Pay',null)
 on conflict (code) do nothing;
 
 create table if not exists leaves (

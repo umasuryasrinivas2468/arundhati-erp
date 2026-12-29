@@ -11,7 +11,7 @@
  * Backend contract is UNCHANGED: GET /api/db -> { ok, db }, PUT /api/db <- { db }.
  */
 import { DEPARTMENTS } from './departments';
-import { clMonthLeft, clPerMonth, clPerYear } from './leaveRules';
+import { clMonthLeft, clMonthLimit, clPerYear } from './leaveRules';
 
 const OLD_KEY = 'arundhati-erp-db-v1'; // where the removed offline mode kept its copy; load() clears it
 
@@ -20,6 +20,7 @@ const INSTITUTION = 'Arundhati Medical College & Hospital';
 const LEAVE_TYPES = [
   { code: 'CL', name: 'Casual Leave', quota: 24 },
   { code: 'AL', name: 'Academic Leave', quota: 8 },
+  { code: 'CCL', name: 'Compensatory Casual Leave', quota: null },
   { code: 'OD', name: 'On Duty', quota: null },
   { code: 'LOP', name: 'Loss of Pay', quota: null },
 ];
@@ -360,10 +361,10 @@ const leaves = {
     if (overlap) throw new Error(`Overlaps with an existing leave (${fmt.date(overlap.from)} – ${fmt.date(overlap.to)})`);
     const bal = leaves.balance(empId, from.slice(0, 4)).find((b) => b.code === type);
     if (bal.quota != null && bal.remaining - bal.pending < days) throw new Error(`Insufficient ${bal.name} balance (${bal.remaining - bal.pending} available)`);
-    // CL: monthly cap, 2 for doctors and 1 for other staff (a leave counts in the month it starts).
+    // CL: monthly cap (lib/leaveRules.js); a leave counts in the month it starts.
     if (type === 'CL') {
       const left = clMonthLeft(db.leaves, u, from);
-      if (days > left) throw new Error(`Casual Leave is limited to ${clPerMonth(u)} a month: ${left} left for ${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`);
+      if (days > left) throw new Error(`Casual Leave is limited to ${clMonthLimit(db.leaves, u, from)} in this month: ${left} left for ${MONTHS[Number(from.slice(5, 7)) - 1]} ${from.slice(0, 4)}`);
     }
     const status = u.role === 'faculty' && users.hodOf(u.dept) ? LEAVE_STATE.PENDING_HOD : LEAVE_STATE.PENDING_PRINCIPAL;
     // Faculty name a colleague to take their classes (HOD, Dean and Principal apply without one).

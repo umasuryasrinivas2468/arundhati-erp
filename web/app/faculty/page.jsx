@@ -12,7 +12,7 @@ import { Resources } from '@/components/Resources';
 import { Icon } from '@/components/Icon';
 import { Stat, Meter, Empty, Avatar, LeaveBadge, StatusBadge, Donut, AnnouncementCard } from '@/components/ui';
 import { DataTable } from '@/components/DataTable';
-import { clMonthLeft, clPerMonth, clPerYear } from '@/lib/leaveRules';
+import { clMonthLeft, clPerMonth, clPerYear, isDoctor } from '@/lib/leaveRules';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
 import { openModal, confirmBox } from '@/components/Modal';
 import { toast } from '@/components/Toast';
@@ -463,7 +463,7 @@ function Apply({ me }) {
             <span className="n">{n}</span>
             <div>
               <b>{`working day${n === 1 ? '' : 's'}${effHalf ? ' (half day)' : ''}`}</b>
-              <small>{overMonth ? `CL is limited to ${clPerMonth(me)} a month — ${monthLeft} left for that month` : over ? `Exceeds your ${b.code} balance of ${a}` : (from && toVal ? `${fmt.date(from)}${from !== toVal ? ` → ${fmt.date(toVal)}` : ''}${sundays ? ` · ${sundays} Sunday${sundays > 1 ? 's' : ''} excluded` : ''}` : 'Pick your dates')}</small>
+              <small>{overMonth ? `Over the monthly CL limit — ${monthLeft} left for that month` : over ? `Exceeds your ${b.code} balance of ${a}` : (from && toVal ? `${fmt.date(from)}${from !== toVal ? ` → ${fmt.date(toVal)}` : ''}${sundays ? ` · ${sundays} Sunday${sundays > 1 ? 's' : ''} excluded` : ''}` : 'Pick your dates')}</small>
             </div>
           </div>
           {over ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setType('LOP'); clearErr(); }}>Apply as Loss of Pay (LOP) instead</button> : null}
@@ -502,7 +502,8 @@ function Apply({ me }) {
               <li>You can cancel a request while it is still pending.</li>
               <li>On Duty (OD) is for conferences, camps and official work.</li>
               <li>Choose a colleague from your department to take your classes.</li>
-              <li>Casual Leave: {clPerYear(me)} a year, at most {clPerMonth(me)} in a month. Unused leave does not carry to next year.</li>
+              <li>Casual Leave: {clPerYear(me)} a year, {clPerMonth(me)} a month.{isDoctor(me) ? ' Unused days from earlier months carry over, up to 5 in one month.' : ''} Unused leave does not carry to next year.</li>
+              <li>Compensatory Casual Leave (CCL) is for days worked on a holiday.</li>
             </ul>
           </div>
         </div>

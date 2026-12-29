@@ -8,7 +8,7 @@ import { DataTable } from './DataTable';
 import { openModal, confirmBox } from './Modal';
 import { toast } from './Toast';
 import { downloadXlsx } from '@/lib/xlsx';
-import { clMonthLeft, clPerMonth, isEmergency } from '@/lib/leaveRules';
+import { clMonthLeft, isEmergency } from '@/lib/leaveRules';
 
 import {
   PENDING, LIVE, STAFF_ROLES, TYPE_TONE, DOW, MONTHS_LONG,
@@ -617,7 +617,7 @@ export function MyLeave({ me }) {
           </div>
           <label className="ld-check"><input type="checkbox" checked={halfDay} onChange={(e) => setHalfDay(e.target.checked)} /> Half day (single date)</label>
           <label className="field"><span>Reason</span><textarea rows={3} placeholder="Brief reason for the leave" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-          <div className="ld-preview"><span className="muted small">{!valid ? <span style={{ color: 'var(--bad)' }}>Choose a valid date range</span> : <><b>{n}</b> working day{n === 1 ? '' : 's'} (Sundays excluded){avail != null ? <> · {avail} {b.code} available{n > avail ? <> — <span style={{ color: 'var(--bad)' }}>insufficient balance</span></> : null}</> : null}{monthLeft != null ? <> · {monthLeft} of {clPerMonth(me)} CL left that month{n > monthLeft ? <> — <span style={{ color: 'var(--bad)' }}>over the monthly limit</span></> : null}</> : null}</>}</span></div>
+          <div className="ld-preview"><span className="muted small">{!valid ? <span style={{ color: 'var(--bad)' }}>Choose a valid date range</span> : <><b>{n}</b> working day{n === 1 ? '' : 's'} (Sundays excluded){avail != null ? <> · {avail} {b.code} available{n > avail ? <> — <span style={{ color: 'var(--bad)' }}>insufficient balance</span></> : null}</> : null}{monthLeft != null ? <> · {monthLeft} CL left that month{n > monthLeft ? <> — <span style={{ color: 'var(--bad)' }}>over the monthly limit</span></> : null}</> : null}</>}</span></div>
           {(avail != null && n > avail) || (monthLeft != null && n > monthLeft) ? <button className="btn btn-ghost btn-block" type="button" onClick={() => setType('LOP')}>Apply as Loss of Pay (LOP) instead</button> : null}
           <button className="btn btn-primary btn-block" type="submit"><Icon name="leave" size={16} /> Submit request</button>
         </form>
