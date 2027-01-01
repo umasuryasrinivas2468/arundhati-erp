@@ -1,9 +1,10 @@
 /* CampusHub AIMS — the server API (Next.js Route Handler, data in Supabase).
  *
- *   POST /api/login     { username, password } -> sets an HttpOnly session cookie. Default passwords are accepted; nobody is
- *                       forced to change one (turned off 2026-12-26 at the owner's request; it was added in c9df98e).
+ *   POST /api/login     { username, password } -> sets an HttpOnly session cookie. A default or temporary password gets
+ *                       { mustChange: true } and no session until the call is repeated with { next: <new password> }.
  *   POST /api/logout
  *   POST /api/password  { current, next }      -> change your own password
+ *   POST /api/personal  { gender, dob }        -> a student saves their own personal details (optional; lib/personal.js)
  *   GET  /api/db        -> { ok, db, me, ver }: only what the signed-in user may see (401 when signed out)
  *   GET  /api/db?since=<ver> -> { ok, same:true } when nothing changed since <ver> (cheap poll)
  *   PUT  /api/db        { changes, ver } (POST too, for sendBeacon): what the browser changed since its
@@ -34,6 +35,7 @@ import nodePath from 'node:path';
 import { applyRosterImports } from '@/lib/rosters';
 import { clMonthLeft } from '@/lib/leaveRules';
 import { passwordProblem } from '@/lib/passwordPolicy';
+import { personalProblem } from '@/lib/personal';
 import { loadView, loadForWrite, loadUsersLite, getUser, getById, getTimetable, getUserAndTimetable, getTeaching, getTaught, save, version, findLogin, checkPassword, setPassword, markSeen, loadUsage, loadCoordinators, setCoordinator, coordinatorOf, addPunches, listPunches, loadResources, addResource, deleteResource } from '@/lib/store';
 import { checkResource } from '@/lib/resources';
 import { MAX_ROWS, MAX_DEVICES, cleanPunches, cleanDevices } from '@/lib/punches';
@@ -49,6 +51,9 @@ const TEACHING_ROLES = ['faculty', 'hod', 'principal', 'dean'];
 const PUNCH_VIEWERS = ['admin', 'hr'];
 const PUNCH_PAGE = 100;
 const PENDING = ['Pending HOD', 'Pending Principal'];
+
+// A problem the person can fix: its message is shown to them. Any other error stays in the server log (route() below).
+class UserError extends Error { constructor(message, status = 400) { super(message); this.status = status; } }
 
 // ---------- Supabase store ----------
 const sbBase = () => {
@@ -101,8 +106,8 @@ async function putObject(bucket, path, bytes, type) {
 async function uploadPdf(id, dataUrl) {
   const m = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl || '');
   const bytes = m && Buffer.from(m[1], 'base64');
-  if (!bytes || bytes.subarray(0, 4).toString() !== '%PDF') throw new Error('Attachment must be a PDF');
-  if (bytes.length > 10e6) throw new Error('PDF must be under 10 MB');
+  if (!bytes || bytes.subarray(0, 4).toString() !== '%PDF') throw new UserError('Attachment must be a PDF');
+  if (bytes.length > 10e6) throw new UserError('PDF must be under 10 MB');
   await putObject(BUCKET, pdfPath(id), bytes, 'application/pdf');
   return bytes.length;
 }
@@ -116,13 +121,14 @@ const MAGIC = { 'application/pdf': (b) => b.subarray(0, 4).toString() === '%PDF'
 async function uploadHrFile(kind, id, f) {
   const m = /^data:([\w/+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(f?.dataUrl || '');
   const type = m?.[1], bytes = m && Buffer.from(m[2], 'base64');
-  if (!bytes || !MAGIC[type]?.(bytes)) throw new Error('Files must be PDF, JPG or PNG');
-  if (bytes.length > 5e6) throw new Error('Files must be under 5 MB');
+  if (!bytes || !Object.hasOwn(MAGIC, type) || !MAGIC[type](bytes)) throw new UserError('Files must be PDF, JPG or PNG');
+  if (bytes.length > 5e6) throw new UserError('Files must be under 5 MB');
   await putObject(HR_BUCKET, hrPath(kind, id), bytes, type);
   return { name: String(f.name || 'file').slice(0, 120), size: bytes.length, type, url: `/api/file?kind=${kind}&id=${encodeURIComponent(id)}` };
 }
-// Only a stored file reference may enter the state (never inline data).
-const cleanFile = (f) => (f && typeof f.url === 'string' && f.url.startsWith('/api/file?') && !f.dataUrl ? { name: f.name, size: f.size, type: f.type, url: f.url } : null);
+// Only a stored file reference may enter the state (never inline data), and only as one of the types we accept: the file is
+// served with it, so a browser's own claim (say text/html) must not get through.
+const cleanFile = (f) => (f && typeof f.url === 'string' && f.url.startsWith('/api/file?') && !f.dataUrl ? { name: f.name, size: f.size, type: Object.hasOwn(MAGIC, f.type) ? f.type : 'application/octet-stream', url: f.url } : null);
 
 // ---------- learning resource files: private bucket, one object per resource ----------
 const LR_BUCKET = 'learning-resources';
@@ -168,6 +174,7 @@ const FORMER = ['resigned', 'terminated']; // HR status: can no longer sign in
 // ponytail: passwords are stored in plaintext inside the blob (service-role only). Move to scrypt hashes
 // in their own table (as the old server did) once the admin screens stop displaying them.
 const noPassword = ({ password, ...u }) => u;
+const noPersonal = ({ personal, ...u }) => u; // a student's personal details: themselves and the admin only
 // status only for former staff, so faculty can leave them out of the class-cover list (nothing else is shared).
 const publicUser = ({ empId, name, role, designation, dept, company, status }) => ({ empId, name, role, designation, dept, company, ...(FORMER.includes(status) ? { status } : {}) });
 // Mirrors announcements.groupsOf/visibleTo in lib/erp.js.
@@ -181,7 +188,7 @@ function visibleTo(a, u) {
 function view(db, me) {
   if (me.role === 'admin') return db;
   // PAN and Aadhaar: HR and admin only.
-  if (LEADERS.includes(me.role)) return { ...db, users: db.users.map(noPassword), documents: (db.documents || []).filter((d) => !ID_DOCS.includes(d.type)) };
+  if (LEADERS.includes(me.role)) return { ...db, users: db.users.map((u) => noPersonal(noPassword(u))), documents: (db.documents || []).filter((d) => !ID_DOCS.includes(d.type)) };
   if (me.role === 'hr') {
     // HR: every staff record (no passwords, no students), staff attendance and leave, all HR records.
     const staff = new Set(db.users.filter(isStaffUser).map((u) => u.empId));
@@ -219,8 +226,8 @@ const ID_DOCS = ['PAN', 'Aadhaar'];
 // changed since its last sync (diff() in lib/erp.js, same keys). Items are matched by these keys:
 const KEY = {
   users: (u) => u.empId, attendance: (r) => `${r.empId}|${r.date}`, leaves: (l) => l.id, announcements: (a) => a.id,
-  notifications: (n) => n.id, uploads: (u) => u.id, feePayments: (f) => f.id,
-  reviews: (r) => r.id, documents: (d) => d.id, regularizations: (r) => r.id,
+  uploads: (u) => u.id, feePayments: (f) => f.id, reviews: (r) => r.id, documents: (d) => d.id, regularizations: (r) => r.id,
+  notifications: (n) => n.id, // last: apply() allows one only for a leave or request accepted before it
 };
 const str = (v, n = 200) => (typeof v === 'string' ? v.slice(0, n) : '');
 // HR may edit these profile fields of a staff record (never role, username or password).
@@ -239,8 +246,8 @@ const cleanReview = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), period
 const cleanReg = (r) => ({ id: str(r.id, 80), empId: str(r.empId, 40), date: str(r.date, 10), reason: str(r.reason, 500), proof: cleanFile(r.proof), status: REG.PENDING, at: str(r.at, 40) });
 // Leaders (admin/principal/dean) may change anything; a password only changes when admin sets a
 // non-blank one. Everyone else: their own leave applications/cancellations, a HOD's recommend/reject
-// on their department's pending leaves, read-marks on their own notifications, and new notifications
-// (the leave flows create them for approvers). Anything else in the change-set is ignored.
+// on their department's pending leaves, read-marks on their own notifications, and one notification to each person
+// concerned by a leave or regularization accepted in the same change-set. Anything else in it is ignored.
 // ownLeaves: the applicant's other leaves, for the CL monthly cap (loadForWrite only fetches the rows being written).
 function apply(stored, changes, me, ownLeaves = []) {
   const db = { ...stored };
@@ -248,6 +255,9 @@ function apply(stored, changes, me, ownLeaves = []) {
   const hr = me.role === 'hr';
   const staffIds = new Set(stored.users.filter(isStaffUser).map((u) => u.empId));
   const deptOf = new Map(stored.users.map((u) => [u.empId, u.dept]));
+  const mayTell = []; // who this change-set may notify, one entry per notification (never for a student: they have none to send)
+  const idsOf = (...roles) => stored.users.filter((u) => roles.includes(u.role)).map((u) => u.empId);
+  const approvers = (dept) => [...stored.users.filter((u) => u.role === 'hod' && dept && u.dept === dept).map((u) => u.empId), ...idsOf('principal')];
   for (const [coll, key] of Object.entries(KEY)) {
     const c = changes[coll];
     if (!c || typeof c !== 'object') continue;
@@ -259,7 +269,7 @@ function apply(stored, changes, me, ownLeaves = []) {
         if (coll === 'documents') map.set(k, { ...x, file: cleanFile(x.file) });
         else if (coll === 'regularizations') map.set(k, { ...x, proof: cleanFile(x.proof) });
         else if (coll !== 'users') map.set(k, x);
-        else map.set(k, { ...x, password: me.role === 'admin' && typeof x.password === 'string' && x.password ? x.password : undefined }); // hashed by store.save, never kept
+        else map.set(k, { ...x, personal: s?.personal, password: me.role === 'admin' && typeof x.password === 'string' && x.password ? x.password : undefined }); // hashed by store.save, never kept
       } else if (hr && coll === 'users') {
         if (s) { if (isStaffUser(s) && s.role !== 'hr') map.set(k, { ...s, ...profile(x) }); }
         // New employee: always a plain staff (faculty) login; the code must be free as an id and as a username.
@@ -279,10 +289,10 @@ function apply(stored, changes, me, ownLeaves = []) {
       } else if (hr && coll === 'documents') {
         if (staffIds.has(x.empId)) map.set(k, cleanDoc(x));
       } else if (hr && coll === 'regularizations') {
-        if (s && s.status === REG.PENDING && REG.DONE.includes(x.status)) map.set(k, { ...s, status: x.status, actedBy: me.empId, actedAt: new Date().toISOString(), remark: str(x.remark, 300) });
+        if (s && s.status === REG.PENDING && REG.DONE.includes(x.status)) { map.set(k, { ...s, status: x.status, actedBy: me.empId, actedAt: new Date().toISOString(), remark: str(x.remark, 300) }); mayTell.push(s.empId); }
       } else if (coll === 'regularizations') {
         // Staff: a new request for themselves, with an uploaded proof.
-        if (!s && x.empId === me.empId && x.status === REG.PENDING && cleanFile(x.proof)) map.set(k, cleanReg(x));
+        if (!s && x.empId === me.empId && x.status === REG.PENDING && cleanFile(x.proof)) { map.set(k, cleanReg(x)); mayTell.push(...idsOf('hr')); }
       } else if (coll === 'leaves') {
         if (!s) {
           // Class cover (lib/erp.js leaves.apply): a faculty member names a current faculty/HOD colleague of their department.
@@ -290,17 +300,19 @@ function apply(stored, changes, me, ownLeaves = []) {
           const sub = cover.some((u) => u.empId === x.substitute) ? x.substitute : '';
           // CL: monthly cap, 2 for doctors and 1 for others (lib/leaveRules.js), counting requests already accepted in this change-set.
           const clOk = x.type !== 'CL' || Number(x.days) <= clMonthLeft([...ownLeaves.filter((l) => !map.has(l.id)), ...map.values()], me, x.from);
-          if (x.empId === me.empId && PENDING.includes(x.status) && (sub || !cover.length) && clOk) map.set(k, { ...x, substitute: sub, coverNote: str(x.coverNote), history: [] });
+          if (x.empId === me.empId && PENDING.includes(x.status) && (sub || !cover.length) && clOk) { map.set(k, { ...x, substitute: sub, coverNote: str(x.coverNote), history: [] }); mayTell.push(...approvers(me.dept), sub); }
         }
-        else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') map.set(k, { ...s, status: x.status, history: x.history });
+        else if (s.empId === me.empId && PENDING.includes(s.status) && x.status === 'Cancelled') { map.set(k, { ...s, status: x.status, history: x.history }); mayTell.push(...approvers(me.dept), s.substitute); }
         else if (me.role === 'hod' && s.empId !== me.empId && deptOf.get(s.empId) === me.dept &&
-                 s.status === 'Pending HOD' && ['Pending Principal', 'Rejected'].includes(x.status)) map.set(k, { ...s, status: x.status, history: x.history });
+                 s.status === 'Pending HOD' && ['Pending Principal', 'Rejected'].includes(x.status)) { map.set(k, { ...s, status: x.status, history: x.history }); mayTell.push(s.empId, ...idsOf('principal')); }
       } else if (coll === 'notifications') {
-        // ponytail: new notifications are accepted from any signed-in user (leave flows create them for
-        // approvers). Generate them server-side if anyone abuses it.
+        // ponytail: the wording still comes from the sender's browser, so staff could reword the notice about their own
+        // request. Write it here if that is ever abused.
         if (s) { if (s.to === me.empId && x.read) map.set(k, { ...s, read: true }); }
         else if (typeof x.to === 'string' && typeof x.text === 'string') {
-          const { id, to, text, sub, link, priority, at } = x;
+          const { id, to, text, sub, link, priority, at } = x, own = to === me.empId && String(id).startsWith('NA-'), i = me.role === 'student' ? -1 : mayTell.indexOf(to);
+          if (!own && i < 0) continue;
+          if (!own) mayTell.splice(i, 1);
           map.set(k, { id, to, text: text.slice(0, 300), sub, link, priority, at, read: to === me.empId && x.read === true }); // a read mark for a notice (notifications.for in lib/erp.js)
         }
       }
@@ -314,18 +326,32 @@ function apply(stored, changes, me, ownLeaves = []) {
   return db;
 }
 
-async function body(req) { try { return await req.json(); } catch { return {}; } }
+// The JSON body, read only up to `max` bytes, so a huge request can't fill the server's memory.
+const SMALL = 1e4, LARGE = 25e6; // LARGE: a 10 MB file is 13.4 MB as base64
+async function body(req, max = SMALL) {
+  const tooBig = () => new UserError('That is too much data to send at once.', 413);
+  if (Number(req.headers.get('content-length')) > max) throw tooBig();
+  const parts = []; let n = 0;
+  for await (const part of req.body || []) { if ((n += part.length) > max) throw tooBig(); parts.push(part); }
+  try { return JSON.parse(Buffer.concat(parts).toString()) ?? {}; } catch { return {}; }
+}
 
 async function handle(req, op) {
   if (op === 'login' && req.method === 'POST') {
     const ip = ipOf(req);
     if (throttled(ip)) return json(429, { ok: false, error: 'Too many attempts. Try again in 15 minutes.' });
-    const { username, password } = await body(req);
+    const { username, password, next } = await body(req);
     const q = String(username || '').trim().toLowerCase();
     await ensureRoster();
     const u = typeof password === 'string' && password && await findLogin(q, password);
     if (!u) { miss(ip); return json(401, { ok: false, error: 'Invalid username or password. Please try again.' }); }
     if (FORMER.includes(u.status)) return json(403, { ok: false, error: 'This account is no longer active. Please contact HR.' });
+    if (u.mustChange) {
+      if (next === undefined) return json(403, { ok: false, mustChange: true, error: 'Set a new password to continue.' });
+      const problem = passwordProblem(next, password);
+      if (problem) return json(400, { ok: false, mustChange: true, error: problem });
+      await setPassword(u.empId, next);
+    }
     fails.delete(ip);
     return json(200, { ok: true, me: u.empId }, { 'Set-Cookie': cookie(token(u.empId), TTL) });
   }
@@ -336,7 +362,7 @@ async function handle(req, op) {
     const key = process.env.PUNCH_SYNC_KEY || '';
     if (key.length < 32) return json(503, { ok: false, error: 'Punch sync is not set up on this server' });
     if (!sameText(req.headers.get('authorization') || '', `Bearer ${key}`)) return json(401, { ok: false, error: 'Wrong sync key' });
-    const { rows, devices } = await body(req);
+    const { rows, devices } = await body(req, 1e6);
     if (!Array.isArray(rows) || rows.length > MAX_ROWS) return json(400, { ok: false, error: `Send { rows: [...] } with at most ${MAX_ROWS} rows` });
     if (devices?.length > MAX_DEVICES) return json(400, { ok: false, error: `At most ${MAX_DEVICES} devices` });
     const clean = cleanPunches(rows);
@@ -422,7 +448,7 @@ async function handle(req, op) {
       return json(200, { ok: true });
     }
     if (req.method === 'POST') {
-      const { row, bytes, error } = checkResource(await body(req));
+      const { row, bytes, error } = checkResource(await body(req, LARGE));
       if (error) return json(400, { ok: false, error });
       const id = crypto.randomUUID();
       if (bytes) await putObject(LR_BUCKET, lrPath(id), bytes, row.file.type);
@@ -506,8 +532,22 @@ async function handle(req, op) {
     return json(200, { ok: true });
   }
 
+  // A student's own personal details. Kept in users.extra, so no new column is needed.
+  if (op === 'personal' && req.method === 'POST') {
+    const { gender, dob } = await body(req), problem = personalProblem({ gender, dob });
+    if (problem) return json(400, { ok: false, error: problem });
+    for (let i = 0; i < 5; i++) {
+      const cur = await loadForWrite({ users: { put: [{ empId }] } }), me = actorIn(cur.db);
+      if (!me) return signedOut();
+      if (me.role !== 'student') return json(403, { ok: false, error: 'Personal details are for students.' });
+      const personal = { gender, dob, at: new Date().toISOString() };
+      if (await save({ ...cur.db, users: cur.db.users.map((u) => (u === me ? { ...u, personal } : u)) }, cur.ver, cur.db)) return json(200, { ok: true, personal });
+    }
+    return json(409, { ok: false, error: 'The server is busy, please try again.' });
+  }
+
   if (op === 'db' && (req.method === 'PUT' || req.method === 'POST')) {
-    const { changes, ver: clientVer } = await body(req);
+    const { changes, ver: clientVer } = await body(req, LARGE);
     if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return json(400, { ok: false, error: 'Request body must be { changes, ver }' });
     await ensureRoster();
     let cur = await loadForWrite(changes);
@@ -547,6 +587,10 @@ async function handle(req, op) {
 
 async function route(req, { params }) {
   try { return await handle(req, (await params).op); }
-  catch (e) { return json(500, { ok: false, error: String(e?.message || e) }); }
+  catch (e) {
+    if (e instanceof UserError) return json(e.status, { ok: false, error: e.message });
+    console.error('api:', e); // the details (database messages, settings) are for the server log only
+    return json(500, { ok: false, error: 'Something went wrong on the server. Please try again.' });
+  }
 }
 export { route as GET, route as PUT, route as POST, route as DELETE };

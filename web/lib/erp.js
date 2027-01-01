@@ -225,6 +225,7 @@ const auth = {
     if (!j.ok) throw Object.assign(new Error(j.error || 'Invalid username or password. Please try again.'), { mustChange: !!j.mustChange });
     const remote = await serverGet();
     if (!remote) throw new Error('Signed in, but the data could not be loaded. Please try again.');
+    personal.ask();
     adopt(remote); emit();
     return users.byEmp(me);
   },
@@ -239,6 +240,22 @@ const auth = {
     return j.ok ? null : j.error || 'Could not change password';
   },
   homeFor: (role) => HOME[role] || '/',
+};
+
+// ---------- a student's own personal details (optional; components/PersonalDetails.jsx) ----------
+const SKIP_KEY = 'arundhati-personal-skip'; // closed without filling: not asked again until the next sign-in
+const personal = {
+  skipped: () => { try { return sessionStorage.getItem(SKIP_KEY) === '1'; } catch (e) { return false; } },
+  skip() { try { sessionStorage.setItem(SKIP_KEY, '1'); } catch (e) {} },
+  ask() { try { sessionStorage.removeItem(SKIP_KEY); } catch (e) {} },
+  // Resolves to null on success, else an error message.
+  async save(details) {
+    const j = await post('/api/personal', details);
+    if (!j.ok) return j.error || 'Could not save your details';
+    for (const d of [db, base]) { const u = d?.users.find((x) => x.empId === me); if (u) u.personal = { ...j.personal }; } // both, so it isn't sent again as a change
+    emit();
+    return null;
+  },
 };
 
 // ---------- attendance ----------
@@ -631,7 +648,7 @@ export const ERP = {
   INSTITUTION, DEPARTMENTS, LEAVE_TYPES, STATUS, LEAVE_STATE, FEE_BY_CATEGORY,
   util: { iso, today, parseISO, daysBetween, workingDays, isSunday, uid },
   alertsOn, setAlerts, db: () => db, save, ready, isReady, subscribe,
-  users, auth, attendance, leaves, announcements, notifications, fees, fmt,
+  users, auth, personal, attendance, leaves, announcements, notifications, fees, fmt,
   reviews, documents, regularizations, FORMER_STATUSES,
 };
 

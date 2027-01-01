@@ -1554,3 +1554,17 @@ table.tt-grid{border-collapse:separate;border-spacing:4px;width:100%;min-width:7
 .lr-item h3, .lr-item p { margin: 0; }
 .lr-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
 .lr-actions a { text-decoration: none; }
+
+/* ---------- a student's personal details (popup after sign-in) ---------- */
+.pd { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: var(--pop); overflow: hidden; }
+.pd::backdrop { background: rgba(0,0,0,.55); }
+.pd form { display: flex; flex-direction: column; max-height: calc(100dvh - 34px); }
+.pd header { display: flex; align-items: center; gap: 12px; padding: 20px 16px 20px 28px; border-bottom: 1px solid var(--border); }
+.pd header > div { flex: 1; min-width: 0; } .pd h2 { font-size: 18px; } .pd header p { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.pd-ic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); }
+.pd-body { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 20px; padding: 24px 28px; overflow-y: auto; }
+.pd-body .field { margin: 0; min-width: 0; } .pd-body .field > span { font-size: 14px; color: var(--text); } .pd-body .field i { color: var(--bad); font-style: normal; }
+.pd-body input, .pd-body select { min-height: 44px; } .pd-body :disabled { color: var(--muted); opacity: 1; cursor: default; }
+.pd-wide, .pd-body .form-error { grid-column: 1 / -1; margin: 0; } p.pd-wide { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.pd footer { display: flex; justify-content: space-between; gap: 12px; padding: 16px 28px; border-top: 1px solid var(--border); background: var(--quiet); } .pd footer .btn { min-height: 44px; } .pd footer .btn-primary { min-width: 110px; }
+@media (max-width: 560px) { .pd-body { grid-template-columns: 1fr; gap: 14px; padding: 18px; } .pd header { padding: 14px 8px 14px 18px; } .pd footer { padding: 14px 18px; } }

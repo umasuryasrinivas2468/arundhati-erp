@@ -6,6 +6,7 @@ import { useErp, useRequireRole } from '@/lib/ErpProvider';
 import { Shell } from '@/components/Shell';
 import { Resources } from '@/components/Resources';
 import { openProfile } from '@/components/ProfilePanel';
+import { PersonalDetails, openPersonal } from '@/components/PersonalDetails';
 import { Icon } from '@/components/Icon';
 import { Stat, Empty, Avatar, ComingSoon, AnnouncementCard } from '@/components/ui';
 import { AttendanceCalendar, CalendarLegend } from '@/components/Calendar';
@@ -209,16 +210,18 @@ function Profile({ me }) {
       </section>
       <div className="half">
       <section className="card">
-        <div className="card-head"><h3>Personal information</h3></div>
+        <div className="card-head"><h3>Personal information</h3><button className="btn btn-ghost btn-sm" onClick={openPersonal}>{u.personal ? 'Edit details' : 'Add details'}</button></div>
         <dl className="kv">
           <dt>Full name</dt><dd>{u.name}</dd>
+          <dt>Gender</dt><dd>{u.personal?.gender || <span className="muted">Not added</span>}</dd>
+          <dt>Date of birth</dt><dd>{u.personal?.dob ? fmt.date(u.personal.dob) : <span className="muted">Not added</span>}</dd>
           <dt>Programme</dt><dd>{u.designation}</dd>
           <dt>College email</dt><dd><a href={`mailto:${u.email}`}>{u.email}</a></dd>
           <dt>Login (email)</dt><dd>{u.username}</dd>
           <dt>Role</dt><dd>{ROLE_LABEL[u.role]}</dd>
           <dt>Days on record</dt><dd>{all.length || <span className="muted">No records yet</span>}</dd>
         </dl>
-        <p className="muted small" style={{ margin: '16px 0 0' }}>To correct any of these details, please contact the ERP administrator or <MyCoordinator />.</p>
+        <p className="muted small" style={{ margin: '16px 0 0' }}>To correct any of the other details, please contact the ERP administrator or <MyCoordinator />.</p>
       </section>
       <form className="card" onSubmit={submit} noValidate>
         <div className="card-head"><div><h3>Change password</h3><p>{PASSWORD_RULES_TEXT}</p></div></div>
@@ -228,7 +231,6 @@ function Profile({ me }) {
         <div className="pw-strength"><div style={{ width: next ? `${Math.max(12, score * 20)}%` : 0, background: `var(${score <= 1 ? '--bad' : score <= 3 ? '--warn' : '--ok'})` }} /></div>
         {pwField('Confirm new password', 'confirm', confirm, setConfirm, 'new-password')}
         <button className="btn btn-primary btn-block" type="submit"><Icon name="check" size={16} /> Update password</button>
-        <p className="muted small" style={{ margin: '12px 0 0' }}>Your first-time password is your roll number — change it to something only you know.</p>
       </form>
       </div>
     </div>
@@ -365,5 +367,5 @@ export default function StudentPage() {
     { id: 'announcements', group: 'Updates', label: 'Announcements', icon: 'megaphone', render: (u) => <Announcements me={u} /> },
     { id: 'profile', ownTitle: true, group: 'Updates', label: 'Profile', icon: 'user', render: (u) => <Profile me={u} /> },
   ];
-  return <Shell user={me} sections={sections} />;
+  return <><Shell user={me} sections={sections} /><PersonalDetails empId={me.empId} /></>;
 }

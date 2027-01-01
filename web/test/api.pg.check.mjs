@@ -99,10 +99,16 @@ try {
   const mb1 = find('users', '2601052001', 'empId');
   assert.deepEqual([mb1.role, mb1.course || 'MBBS', mb1.year, mb1.category, mb1.batch], ['student', 'MBBS', 1, 'A', 'I MBBS (2026–27)']); assert.ok(await pw('2601052001', '2601052001'));
   
-  step = 'default passwords sign in as they are'; // no forced change (owner's choice)
-  r = await call('/login', { method: 'POST', body: { username: 'AIMS/MLT/2419', password: 'AIMS/MLT/2419' } });
-  assert.equal(r.status, 200); assert.equal((await call('/db', { sid: r.sid })).status, 200);
-  assert.ok(await login('2307321001@aims.ac.in', '2307321001'));
+  step = 'default password must be replaced';
+  const first = (body) => call('/login', { method: 'POST', body: { username: 'AIMS/MLT/2419', password: 'AIMS/MLT/2419', ...body } });
+  r = await first(); assert.deepEqual([r.status, r.j.mustChange, r.sid], [403, true, undefined]);
+  for (const next of ['short', 'AIMS/MLT/2419', 'nocapital#123', 'NoNumber#', 'NoSpecial123', '', null, 12]) {
+    r = await first({ next }); assert.deepEqual([r.status, r.j.mustChange, r.sid], [400, true, undefined], String(next));
+  }
+  assert.equal((await first({ password: 'wrong', next: 'GoodPass#1' })).status, 401); assert.ok(await pw('AIMS/MLT/2419', 'AIMS/MLT/2419')); // nothing changed so far
+  r = await first({ next: 'GoodPass#1' }); assert.equal(r.status, 200); assert.equal((await call('/db', { sid: r.sid })).status, 200);
+  assert.equal((await first()).status, 401); assert.ok(await login('AIMS/MLT/2419', 'GoodPass#1')); // the old one is dead, the new one just signs in
+  assert.ok(await login('2307321001@aims.ac.in', '2307321001', 'GoodPass#1'));
 
   step = 'faculty view';
   const fac = await login('fac', 'facpw'); assert.ok(fac);
@@ -150,12 +156,37 @@ try {
   assert.ok(noPw(r.j.db)); assert.equal(r.j.db.users.filter((u) => u.role === 'student').length, 1);
   assert.deepEqual(r.j.db.announcements.map((a) => a.id).sort(), ['A3', 'A6']); // no staff notices, no other year's
 
+  step = 'fake notifications are refused';
+  await put(stu, { notifications: { put: [{ id: 'X1', to: 'F1', text: 'fake' }, { id: 'X2', to: 'P1', text: 'fake' }, { id: 'X3', to: 'S1', text: 'fake' }] } }, null);
+  await put(fac, { notifications: { put: [{ id: 'X4', to: 'S1', text: 'fake' }, { id: 'X5', to: 'H1', text: 'no leave behind it' }] } }, null);
+  // cancelling a leave may tell the HOD, the Principal and the cover colleague (here the HOD again), nobody else
+  await put(fac, { leaves: { put: [{ id: 'L4', empId: 'F1', status: 'Cancelled', history: [] }] }, notifications: { put: [{ id: 'X6', to: 'H1', text: 'ok' }, { id: 'X7', to: 'H1', text: 'ok' }, { id: 'X8', to: 'H1', text: 'third' }, { id: 'X9', to: 'D1', text: 'not concerned' }] } }, null);
+  await fresh(); assert.equal(find('leaves', 'L4').status, 'Cancelled');
+  assert.deepEqual(S.notifications.map((n) => n.id).filter((id) => id.startsWith('X')).sort(), ['X6', 'X7']);
+
+  step = 'personal details';
+  const mine = { gender: 'Female', dob: '2006-02-28' }, save = (sid, body) => call('/personal', { method: 'POST', sid, body });
+  assert.equal((await save(null, mine)).status, 401); assert.equal((await save(fac, mine)).status, 403);
+  for (const bad of [{}, { ...mine, gender: 'x' }, { ...mine, dob: '2006-02-30' }, { ...mine, dob: '2025-01-01' }, { ...mine, dob: 5 }]) assert.equal((await save(stu, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await save(stu, { ...mine, role: 'admin', empId: 'F1' })).status, 200);
+  await fresh(); assert.equal(find('users', 'S1', 'empId').role, 'student'); assert.equal(find('users', 'S1', 'empId').name, 'Stu'); assert.equal(find('users', 'F1', 'empId').personal, undefined);
+  const seen = async (sid) => (await call('/db', { sid })).j.db.users.find((u) => u.empId === 'S1')?.personal?.dob;
+  assert.equal(await seen(stu), '2006-02-28');
+
+  step = 'oversized requests and hidden errors';
+  assert.equal((await call('/login', { method: 'POST', body: { username: 'x', password: 'y'.repeat(20000) } })).status, 413);
+  assert.equal((await put(stu, { junk: 'z'.repeat(26e6) })).status, 413);
+  r = await put(stu, { leaves: { put: 5 } }, null); assert.equal(r.status, 500); assert.equal(r.j.error, 'Something went wrong on the server. Please try again.');
+
   step = 'faculty timetable access'; // db/014 is not loaded here: staff get an empty timetable, not an error
   assert.equal((await call('/teaching')).status, 401); assert.equal((await call('/teaching', { sid: stu })).status, 403);
   r = await call('/teaching', { sid: fac }); assert.deepEqual([r.status, r.j.classes, r.j.batches], [200, [], []]);
 
   step = 'principal + dean concurrent';
   const pr = await login('prin', 'prinpw'), dn = await login('dean', 'deanpw');
+  assert.equal(await seen(pr), undefined); // personal details: the student and the admin only
+  const s1 = (await call('/db', { sid: pr })).j.db.users.find((u) => u.empId === 'S1');
+  await put(pr, { users: { put: [{ ...s1, phone: '5' }] } }, null); await fresh(); assert.deepEqual([find('users', 'S1', 'empId').phone, find('users', 'S1', 'empId').personal.dob], ['5', '2006-02-28']); // and another edit keeps them
   r = await call('/db', { sid: pr }); assert.ok(noPw(r.j.db)); const stale = r.j.ver;
   const f1 = r.j.db.users.find((u) => u.empId === 'F1');
   assert.equal((await put(pr, { users: { put: [{ ...f1, phone: '111', password: 'hacked' }] } }, stale)).j.behind, false);
@@ -168,6 +199,7 @@ try {
   const adm = await login('admin', 'adminpw'); r = await call('/db', { sid: adm });
   const au = (id) => r.j.db.users.find((u) => u.empId === id);
   assert.ok(noPw(r.j.db)); // changed: admin no longer receives passwords
+  assert.equal(await seen(adm), '2006-02-28');
   await put(adm, { users: { put: [{ ...au('F2'), password: 'newpw' }, { ...au('F1'), password: '' }] }, attendance: { del: ['F1|2026-11-02'] } }, r.j.ver);
   assert.ok(await pw('F2', 'newpw')); assert.ok(await pw('F1', 'facpw'));
   await fresh(); assert.equal(S.attendance.length, 2);
@@ -179,7 +211,7 @@ try {
   assert.equal((await call('/pdf?id=A2', { sid: adm })).j, '%PDF-1.4 test');
   assert.equal((await call('/pdf?id=A2', { sid: fac })).status, 404);
   assert.equal((await call('/pdf?id=A2')).status, 401);
-  assert.equal((await put(adm, { announcements: { put: [{ id: 'A3', pdf: { dataUrl: 'data:application/pdf;base64,' + Buffer.from('<html>').toString('base64') } }] } }, null)).status, 500);
+  assert.equal((await put(adm, { announcements: { put: [{ id: 'A3', pdf: { dataUrl: 'data:application/pdf;base64,' + Buffer.from('<html>').toString('base64') } }] } }, null)).status, 400);
 
   step = 'HR profiles';
   const hr = await login('hr', 'hrpw');
@@ -221,7 +253,8 @@ try {
   assert.equal(find('documents', 'D2'), undefined); assert.equal(find('reviews', 'R1').rating, 10);
   assert.equal((await call('/file?kind=doc&id=D1', { sid: hr })).j, '%PDF-1.4 pan');
   assert.equal((await call('/file?kind=doc&id=D1', { sid: fac })).status, 404);
-  const f2s = await login('fac2', 'newpw'); assert.ok(f2s); // set by the admin
+  assert.equal(await login('fac2', 'newpw'), undefined); // set by the admin, so temporary
+  const f2s = await login('fac2', 'newpw', 'NewFac2#pw'); assert.ok(f2s);
   assert.equal((await call('/file?kind=doc&id=D1', { sid: f2s })).status, 404); // PAN / Aadhaar: HR and admin only
   r = await call('/db', { sid: fac }); assert.deepEqual([r.j.db.reviews, r.j.db.documents], [[], []]);
 
@@ -265,12 +298,21 @@ try {
   r = await call(range, { sid: hr }); assert.deepEqual(r.j.devices.map((d) => [d.serial, d.name, d.online, d.punches]), [['GATE', 'Main gate', true, 1]]);
   assert.ok(r.j.sync.at); assert.equal((await call(`${range}&unmatched=1`, { sid: adm })).j.total, 1); assert.equal((await call(`${range}&q=fac`, { sid: hr })).j.total, 1);
 
+  step = 'an uploaded file cannot pose as a web page';
+  await put(f2s, { regularizations: { put: [
+    { id: 'G9', empId: 'F2', date: '2026-11-03', reason: 'x', status: 'Pending', at: '2026-11-30', proof: { name: 'p', type: 'text/html', url: '/api/file?kind=reg&id=G9' } },
+    { id: 'G9', empId: 'F2', date: '2026-11-03', reason: 'x', status: 'Pending', at: '2026-11-30', proof: { name: 'p.png', dataUrl: png } }] } }, null);
+  const file = await fetch(`${base}/file?kind=reg&id=G9`, { headers: { cookie: `sid=${hr}` } });
+  assert.deepEqual([file.status, file.headers.get('content-type')], [200, 'application/octet-stream']); assert.match(file.headers.get('content-security-policy'), /script-src 'none'/);
+  const page = await fetch(base.replace('/api', '/')), rule = page.headers.get('content-security-policy'), nonce = /'nonce-([^']+)'/.exec(rule)[1];
+  const tags = (await page.text()).match(/<script[^>]*>/g); assert.ok(tags.length && tags.every((t) => t.includes(`nonce="${nonce}"`))); assert.ok(!/script-src[^;]*unsafe/.test(rule));
+
   step = 'HR deletes + resigned';
   await put(hr, { reviews: { del: ['R1'] }, users: { del: ['F2'] } }, null);
   await fresh(); assert.equal(find('reviews', 'R1'), undefined); assert.ok(find('users', 'F2', 'empId'));
   await put(hr, { users: { put: [{ ...find('users', 'F2', 'empId'), status: 'resigned' }] } }, null);
   assert.equal((await call('/db', { sid: f2s })).status, 401);
-  assert.equal((await call('/login', { method: 'POST', body: { username: 'fac2', password: 'newpw' } })).status, 403);
+  assert.equal((await call('/login', { method: 'POST', body: { username: 'fac2', password: 'NewFac2#pw' } })).status, 403);
 
   step = 'own password';
   assert.equal((await call('/password', { method: 'POST', sid: fac, body: { current: 'bad', next: 'NewFac#pw1' } })).status, 400);

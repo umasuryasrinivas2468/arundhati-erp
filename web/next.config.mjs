@@ -1,18 +1,6 @@
-// Report-only: violations show in the browser console, nothing is blocked. Once a few days of
-// normal use log none, rename the header to Content-Security-Policy. 'unsafe-inline' scripts:
-// Next's inline bootstrap; drop it only after moving to nonces.
-const csp = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob:",
-  "connect-src 'self'",
-  "frame-src 'self' data: blob:", // PDF previews (data: until the upload is stored)
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ');
+// Pages get their script rule (with a one-time code per request) from middleware.js. This one is for API replies and the
+// files people upload: nothing in them may run as a script, whatever type they claim to be.
+const apiCsp = "script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -28,11 +16,9 @@ const nextConfig = {
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         // SAMEORIGIN, not DENY: our own pages iframe same-origin PDF previews.
         { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-        { key: 'Content-Security-Policy', value: "frame-ancestors 'self'" },
-        { key: 'Content-Security-Policy-Report-Only', value: csp },
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
       ],
-    }];
+    }, { source: '/api/:path*', headers: [{ key: 'Content-Security-Policy', value: apiCsp }] }];
   },
 };
 
